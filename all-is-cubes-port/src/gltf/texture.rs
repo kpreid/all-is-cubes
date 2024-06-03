@@ -7,7 +7,7 @@ use std::mem;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use descriptive_unwrap::{OptionExt as _, ResultExt as _};
-use gltf_json::validation::Checked::Valid;
+use gltf as gltf_json;
 
 use all_is_cubes::block;
 use all_is_cubes::euclid::{Point2D, Point3D, Scale, Vector2D, point2};
@@ -16,7 +16,7 @@ use all_is_cubes_mesh::texture::{self, TilePoint};
 
 use crate::gltf::GltfDataDestination;
 use crate::gltf::buffer::{BufferAddress, DataType};
-use crate::gltf::glue::{Lef32, byte_offset_discarding_zero};
+use crate::gltf::glue::Lef32;
 
 // -------------------------------------------------------------------------------------------------
 
@@ -347,7 +347,7 @@ pub struct GltfAtlasPoint {
 
 /// Generates the atlas textures and necessary glTF objects.
 pub(super) fn insert_block_texture_atlas(
-    root: &mut gltf_json::Root,
+    root: &mut gltf::Root,
     allocator: &GltfTextureAllocator,
     min_filter: gltf_json::texture::MinFilter,
 ) -> Result<Atlas<gltf_json::Index<gltf_json::Texture>>, io::Error> {
@@ -358,12 +358,12 @@ pub(super) fn insert_block_texture_atlas(
     } = allocator.write_png_atlas()?;
 
     let sampler = root.push(gltf_json::texture::Sampler {
-        mag_filter: Some(Valid(gltf_json::texture::MagFilter::Nearest)),
-        min_filter: Some(Valid(min_filter)),
+        mag_filter: Some(gltf_json::texture::MagFilter::Nearest),
+        min_filter: Some(min_filter),
         name: Some("block texture".into()),
-        wrap_s: Valid(gltf_json::texture::WrappingMode::ClampToEdge),
-        wrap_t: Valid(gltf_json::texture::WrappingMode::ClampToEdge),
-        extensions: None,
+        wrap_s: gltf::texture::WrappingMode::ClampToEdge,
+        wrap_t: gltf::texture::WrappingMode::ClampToEdge,
+        unrecognized_extensions: Default::default(),
         extras: Default::default(),
     });
     let reflectance = insert_one_image(root, "reflectance", reflectance, sampler);
@@ -390,12 +390,12 @@ fn insert_one_image(
     } = image_buffer;
     let block_texture_buffer_view = root.push(gltf_json::buffer::View {
         buffer,
-        byte_length,
-        byte_offset: byte_offset_discarding_zero(byte_offset),
-        byte_stride: None,
+        length: byte_length,
+        offset: byte_offset,
+        stride: None,
         name: Some(name.into()),
         target: None,
-        extensions: None,
+        unrecognized_extensions: Default::default(),
         extras: Default::default(),
     });
     let block_texture_image = root.push(gltf_json::Image {
@@ -403,15 +403,16 @@ fn insert_one_image(
         mime_type: Some(gltf_json::image::MimeType(DataType::Png.mime_type().into())),
         name: Some(name.into()),
         uri: None,
-        extensions: None,
+        unrecognized_extensions: Default::default(),
         extras: Default::default(),
     });
 
     root.push(gltf_json::Texture {
         name: None,
         sampler: Some(sampler),
-        source: block_texture_image,
-        extensions: None,
+        source: Some(block_texture_image),
+        basisu: None,
+        unrecognized_extensions: Default::default(),
         extras: Default::default(),
     })
 }
