@@ -9,8 +9,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use descriptive_unwrap::{OptionExt as _, ResultExt as _};
-use gltf_json::Index;
-use gltf_json::validation::USize64;
+use gltf as gltf_json;
+use gltf::Index;
+use gltf::validation::USize64; // TODO: migrate
 
 use super::glue::{Lef32, create_accessor};
 
@@ -109,12 +110,12 @@ impl GltfDataDestination {
             buffers: Mutex::new(
                 if let Some(shared_data_file_path) = &shared_data_file_path {
                     vec![gltf_json::Buffer {
-                        byte_length: USize64(0), // replaced later
+                        length: USize64(0), // replaced later
                         name: None,
                         uri: Some(file_name_to_relative_url(
                             shared_data_file_path.file_name().none_is_unreachable(),
                         )?),
-                        extensions: None,
+                        unrecognized_extensions: Default::default(),
                         extras: Default::default(),
                     }]
                 } else {
@@ -144,10 +145,10 @@ impl GltfDataDestination {
             discard: false,
             suffix_uses: Mutex::new(HashSet::new()),
             buffers: Mutex::new(vec![gltf_json::Buffer {
-                byte_length: USize64(0), // replaced later
+                length: USize64(0), // replaced later
                 name: None,
                 uri: None, // for GLB, buffer 0 has no `uri`
-                extensions: None,
+                unrecognized_extensions: Default::default(),
                 extras: Default::default(),
             }]),
             shared_buffer_file: Some(Mutex::new(temporary_file)),
@@ -174,7 +175,7 @@ impl GltfDataDestination {
     /// the provided data will be found.
     ///
     /// * `contents_fn` will be called with a buffered writer to write the data to.
-    /// * `buffer_object_name` is the `name` that may be given to the [`gltf_json::Buffer`] object
+    /// * `buffer_object_name` is the `name` that may be given to the [`gltf::Buffer`] object
     ///   if it is not shared with other data.
     /// * `proposed_file_name` will be included in the name of the generated data file,
     ///   if there is one for this data alone; for example, `foo.gltf` will have data files named
@@ -291,9 +292,9 @@ impl GltfDataDestination {
         } else {
             let buffer = gltf_json::Buffer {
                 name: Some(buffer_object_name),
-                byte_length: USize64::from(byte_length),
+                length: USize64::from(byte_length),
                 uri,
-                extensions: Default::default(),
+                unrecognized_extensions: Default::default(),
                 extras: Default::default(),
             };
             Index::push(
@@ -327,7 +328,7 @@ impl GltfDataDestination {
         };
 
         if let Some(shared_buffer_file_length) = shared_buffer_file_length {
-            buffers[0].byte_length = USize64::from(shared_buffer_file_length);
+            buffers[0].length = USize64::from(shared_buffer_file_length);
         }
 
         Ok(buffers)
@@ -572,12 +573,12 @@ impl io::Write for SwitchingWriter<'_> {
 /// This function only creates non-interleaved buffer views,
 /// and does not set the `target`, so it is not suitable for vertices.
 pub(crate) fn create_buffer_and_accessor<I, const COMPONENTS: usize>(
-    root: &mut gltf_json::Root,
+    root: &mut gltf::Root,
     dest: &GltfDataDestination,
     name: String,
     file_suffix: &str,
     data_source: I,
-) -> io::Result<Index<gltf_json::Accessor>>
+) -> io::Result<Index<gltf::Accessor>>
 where
     I: IntoIterator<Item = [f32; COMPONENTS], IntoIter: ExactSizeIterator> + Clone,
     [Lef32; COMPONENTS]: bytemuck::Pod,
@@ -595,12 +596,12 @@ where
 
     let buffer_view = root.push(gltf_json::buffer::View {
         buffer,
-        byte_length,
-        byte_offset: Some(byte_offset),
-        byte_stride: None,
+        length: byte_length,
+        offset: byte_offset,
+        stride: None,
         name: Some(name.clone()),
         target: None,
-        extensions: Default::default(),
+        unrecognized_extensions: Default::default(),
         extras: Default::default(),
     });
 
@@ -688,7 +689,7 @@ mod tests {
             <[gltf_json::Buffer; 1]>::try_from(d.into_buffers().unwrap()).unwrap();
         assert_eq!(buffer_object.name, Some("foo".into()));
         assert_eq!(buffer_object.uri, None);
-        assert_eq!(buffer_object.byte_length, USize64(3));
+        assert_eq!(buffer_object.length, USize64(3));
     }
 
     #[test]
@@ -712,7 +713,7 @@ mod tests {
             buffer_object.uri.as_deref(),
             Some("data:application/gltf-buffer;base64,AQL/") // AQL/ = 000000 010000 001011 111111
         );
-        assert_eq!(buffer_object.byte_length, USize64(3));
+        assert_eq!(buffer_object.length, USize64(3));
     }
 
     #[test]
@@ -756,7 +757,7 @@ mod tests {
         assert_eq!(buffer_object.name, Some("foo".into()));
         // Note that the URL is relative, not including the temp dir.
         assert_eq!(buffer_object.uri.as_deref(), Some("basepath-bar.glbin"));
-        assert_eq!(buffer_object.byte_length, USize64(6));
+        assert_eq!(buffer_object.length, USize64(6));
     }
 
     #[test]
@@ -855,7 +856,7 @@ mod tests {
         let [buffer_object] =
             <[gltf_json::Buffer; 1]>::try_from(d.into_buffers().unwrap()).unwrap();
         // These two file names must be distinct.
-        assert_eq!(buffer_object.byte_length, USize64(5));
+        assert_eq!(buffer_object.length, USize64(5));
         assert_eq!(buffer_object.uri, None);
 
         temp_file.seek(io::SeekFrom::Start(0)).unwrap();
