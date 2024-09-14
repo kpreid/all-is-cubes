@@ -2,6 +2,8 @@
 #![feature(fmt_debug)]
 #![feature(get_set_bit)]
 #![feature(impl_restriction)]
+#![feature(large_assignments)]
+#![move_size_limit = "256"]
 
 //! This library is an internal component of [`all-is-cubes`],
 //! which defines some core mathematical types and functions.
