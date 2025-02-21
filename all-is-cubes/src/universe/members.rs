@@ -921,11 +921,19 @@ impl PartialEq<dyn ErasedHandle> for AnyStrongHandle {
     }
 }
 
+#[allow(
+    exported_private_dependencies,
+    reason = "transitive dependency false positive"
+)]
 impl hashbrown::Equivalent<AnyHandle> for dyn ErasedHandle {
     fn equivalent(&self, other: &AnyHandle) -> bool {
         self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
     }
 }
+#[allow(
+    exported_private_dependencies,
+    reason = "transitive dependency false positive"
+)]
 impl hashbrown::Equivalent<AnyStrongHandle> for dyn ErasedHandle {
     fn equivalent(&self, other: &AnyStrongHandle) -> bool {
         self.as_erased_shared_pointer() == other.as_erased_shared_pointer()

@@ -70,6 +70,10 @@ impl FrameClock {
     /// Advance the clock using a source of absolute time.
     ///
     /// This cannot be meaningfully used in combination with [`FrameClock::advance_by()`].
+    #[allow(
+        exported_private_dependencies,
+        reason = "transitive dependency false positive"
+    )]
     pub fn advance_to(&mut self, instant: Instant) {
         if let Some(last_absolute_time) = self.last_absolute_time {
             let delta = instant.saturating_duration_since(last_absolute_time);
@@ -93,6 +97,10 @@ impl FrameClock {
     ///
     /// Note: Currently, this does not take into account [`FrameClock::frame_period`];
     /// it is limited to the same considerations as [`FrameClock::should_draw()`] is.
+    #[allow(
+        exported_private_dependencies,
+        reason = "transitive dependency false positive"
+    )]
     pub fn next_step_or_draw_time(&self) -> Option<Instant> {
         Some(self.last_absolute_time? + self.step_length())
     }
