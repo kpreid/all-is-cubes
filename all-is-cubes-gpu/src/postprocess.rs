@@ -356,6 +356,7 @@ impl PostprocessUniforms {
                 wgpu::SurfaceColorSpace::ExtendedDisplayP3 => 2,
 
                 wgpu::SurfaceColorSpace::Auto => unreachable!(),
+                wgpu::SurfaceColorSpace::PassThrough => unreachable!(),
                 wgpu::SurfaceColorSpace::Bt2100Pq => unimplemented!(),
                 wgpu::SurfaceColorSpace::Bt2100Hlg => unimplemented!(),
             },

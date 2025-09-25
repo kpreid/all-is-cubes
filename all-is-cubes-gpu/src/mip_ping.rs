@@ -286,6 +286,7 @@ impl<const N: usize> Texture<N> {
                 mip_level_count,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
+                texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
                 format,
                 view_formats: &[],
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT

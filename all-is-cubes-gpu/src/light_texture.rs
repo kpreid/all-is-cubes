@@ -189,6 +189,7 @@ impl LightTexture {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
+            texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D3),
             format: wgpu::TextureFormat::Rgba8Uint,
             view_formats: &[],
             usage: wgpu::TextureUsages::TEXTURE_BINDING

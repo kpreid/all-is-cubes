@@ -253,6 +253,7 @@ fn create_color_texture(device: &wgpu::Device, viewport: Viewport) -> wgpu::Text
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
+        texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
         view_formats: &[],
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
