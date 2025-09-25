@@ -2317,3 +2317,8 @@ name = "zmij"
 version = "1.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
+
+[[patch.unused]]
+name = "wgpu"
+version = "31.0.0"
+source = "git+https://github.com/gfx-rs/wgpu/?branch=trunk#b5241ea0af632ece4fa0e2ff162509d30f211334"
