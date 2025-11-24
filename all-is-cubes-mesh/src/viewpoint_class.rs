@@ -279,6 +279,7 @@ mod tests {
     use core::range::Range;
     use std::println;
 
+    #[cfg(fmt_debug = "full")]
     #[test]
     fn debug() {
         assert_eq!(
