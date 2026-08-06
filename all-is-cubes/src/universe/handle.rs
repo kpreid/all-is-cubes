@@ -1247,11 +1247,13 @@ pub(in crate::universe) trait HandlePtr {
 ///
 /// This `dyn`-compatible trait is implemented for all [`Handle`]s,
 /// to allow code to operate on `Handle<T>` without needing to be implemented for every `T`.
-#[allow(
+#[expect(
     private_bounds,
     reason = "trait not meant for implementation outside the crate"
 )]
-pub trait ErasedHandle: HandlePtr + fmt::Debug + Send + Sync + 'static {
+pub impl(in universe) trait ErasedHandle:
+    HandlePtr + fmt::Debug + Send + Sync + 'static
+{
     /// Same as [`Handle::name()`].
     fn name(&self) -> Name;
 
