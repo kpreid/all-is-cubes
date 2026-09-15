@@ -276,7 +276,6 @@ mod tests {
     use all_is_cubes::math::Aab;
     use alloc::format;
     use alloc::vec::Vec;
-    use core::range::Range;
     use std::println;
 
     #[cfg(fmt_debug = "full")]
@@ -368,7 +367,7 @@ mod tests {
     fn from_view_of_aabb() {
         let mut problems = Vec::new();
         // A coordinate range of ±3 will (more than) exercise every combination of axis orderings.
-        let range = Range::from(-3..3);
+        let range = -3..3;
         // TODO: exercise the bounds not being near 0
         let bounds = Aab::from_lower_upper([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]);
         for x in range {
