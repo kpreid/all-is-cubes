@@ -337,7 +337,7 @@ impl winit::application::ApplicationHandler for Handler {
         handle_window_event(event, dsession, self.loop_start_time)
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
         let Some(dsession) = &mut self.dsession else {
             return;
         };
@@ -345,16 +345,18 @@ impl winit::application::ApplicationHandler for Handler {
         // Sync UI state back to window
         dsession.window.sync_cursor_grab(&mut dsession.session.input_processor);
 
-        // Compute when we want to resume.
-        if let Some(t) = dsession.session.frame_clock.next_step_or_draw_time() {
-            event_loop.set_control_flow(ControlFlow::WaitUntil(t));
-        }
-
         // Run simulation if it's time
         dsession.advance_time_and_maybe_step();
-        if dsession.session.frame_clock.should_draw() {
-            dsession.window.window.request_redraw();
-        }
+
+        // Schedule our next draw.
+        //
+        // TODO: We should only do this if there is something *different* to draw (either a change
+        // in the universe or interpolation not yet having reached its end point). We don’t have
+        // enough information to do that yet.
+        //
+        // When we do, we will start using `frame_clock.next_step_or_draw_time()` to set the
+        // `ControlFlow` here.
+        dsession.window.window.request_redraw();
     }
 
     fn device_event(&mut self, _: &ActiveEventLoop, _: winit::event::DeviceId, event: DeviceEvent) {
