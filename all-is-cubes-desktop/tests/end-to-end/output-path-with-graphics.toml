@@ -1,6 +1,10 @@
-# Tests what happens if `-o` *and* a graphics option are set.
-# The current answer is: produce both, but the adjustments for recording also influence what is printed.
-# Not ideal but that's more of a problem with recording in general.
+# Tests what happens if `-o` *and* a graphics mode option are set.
+# We don’t have a settled intended outcome of this.
+#
+# The current answer is: `--graphics=print` doesn’t do anything before the output is finished.
+# A previous version would produce both, but the adjustments for recording also influenced
+# what is printed.
+
 bin.name = "all-is-cubes"
 args = "--no-config-files --simplify-log-format -Sgraphics/lighting=false --template=light-bench --seed=0 --graphics=print --output=test-output-path-with-graphics.png --display-size 40x40"
 status.code = 0

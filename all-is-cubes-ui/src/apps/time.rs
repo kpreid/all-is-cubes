@@ -131,7 +131,7 @@ impl FrameClock {
         self.accumulated_step_time >= self.step_length()
     }
 
-    /// Informs the [`FrameClock`] that a step was just performed.
+    /// Informs the [`FrameClock`] that a non-paused step was just performed.
     ///
     /// The caller must also provide an updated schedule, in case it has changed.
     pub fn did_step(&mut self, schedule: TickSchedule) {

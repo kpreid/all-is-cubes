@@ -385,7 +385,13 @@ impl Session {
     }
 
     /// Steps the universe if the [`FrameClock`] says it's time to do so.
-    /// Also may update other session state from any incoming events.
+    /// Also may update other session state from any incoming events,
+    /// and calls [`Universe::compute_outside_step()`].
+    ///
+    /// If the platform provides a display refresh callback, this should be called that often.
+    /// Otherwise, use [`FrameClock::should_step()`] and [`FrameClock::next_step_or_draw_time()`]
+    /// to schedule calling this.
+    // TODO: Caller should get more control over compute_outside_step timing.
     ///
     /// Always returns info for the last step even if multiple steps were taken.
     #[allow(clippy::missing_panics_doc, reason = "internal failures only")]
@@ -401,14 +407,18 @@ impl Session {
         let mut step_result = None;
         // TODO: Catch-up implementation should probably live in FrameClock.
         for _ in 0..FrameClock::CATCH_UP_STEPS {
-            if self.frame_clock.should_step() {
+            let should_step = self.frame_clock.should_step();
+            let should_refresh = !should_step && step_result.is_none();
+            if should_step || should_refresh {
                 let shuttle = self.shuttle.as_mut().expect(SHUTTLE_PANIC_MSG);
                 let u_clock = shuttle.game_universe.clock();
-                let paused = self.paused.get();
-                let ui_tick = u_clock.next_tick(false);
+                let paused = self.paused.get() || should_refresh;
+                let ui_tick = u_clock.next_tick(should_refresh);
                 let game_tick = u_clock.next_tick(paused);
 
-                self.frame_clock.did_step(u_clock.schedule());
+                if !game_tick.paused() {
+                    self.frame_clock.did_step(u_clock.schedule());
+                }
 
                 self.input_processor
                     .apply_input(
@@ -443,7 +453,10 @@ impl Session {
                         info.computation_time.refmt(&ConciseDebug)
                     );
                 }
-                self.last_step_info = info.clone();
+                if !game_tick.paused() {
+                    // TODO: let the user pick whether they want to see the paused ticks or not
+                    self.last_step_info = info.clone();
+                }
                 step_result = Some(info);
 
                 // --- Post-step activities ---
