@@ -77,6 +77,7 @@ impl UiBlocks {
     /// # Errors
     ///
     /// Returns an error if the transaction already contains these blocks.
+    #[optimize(size)]
     pub fn new(
         txn: &mut UniverseTransaction,
         p: YieldProgress,

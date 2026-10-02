@@ -21,7 +21,9 @@ use all_is_cubes_ui::vui::{self, Align, LayoutTree, Layoutable as _, install_wid
 
 use crate::UniverseTemplate;
 
-#[doc(hidden)] // TODO: this being public is an awkward kludge for hooking up the buttons. Instead, `TemplateParameters` should have an extension mechanism by which we can pass the button hook.
+// TODO: this being public is an awkward kludge for hooking up the buttons. Instead, `TemplateParameters` should have an extension mechanism by which we can pass the button hook.
+#[doc(hidden)]
+#[optimize(size)]
 pub async fn template_menu_space(
     universe: &mut Universe,
     mut progress: YieldProgress,
@@ -74,6 +76,7 @@ pub async fn template_menu_space(
 }
 
 #[expect(clippy::needless_pass_by_value)]
+#[optimize(size)]
 fn template_menu_widget_tree(
     widget_theme: &widgets::WidgetTheme,
     action: Arc<dyn Fn(&UniverseTemplate) + Send + Sync>,

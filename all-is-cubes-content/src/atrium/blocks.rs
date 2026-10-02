@@ -121,6 +121,7 @@ impl BannerColor {
     }
 }
 
+#[optimize(size)]
 pub(in crate::atrium) async fn install_atrium_blocks(
     txn: &mut UniverseTransaction,
     progress: YieldProgress,

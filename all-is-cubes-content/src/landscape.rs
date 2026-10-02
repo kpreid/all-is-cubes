@@ -399,6 +399,7 @@ pub async fn install_landscape_blocks(
 
 /// Creates a [`BlockProvider<LandscapeBlocksAndVariants>`] by generating the variants from the
 /// given [`LandscapeBlocks`].
+#[optimize(size)]
 pub(crate) fn create_landscape_blocks_and_variants(
     blocks: &BlockProvider<LandscapeBlocks>,
 ) -> BlockProvider<LandscapeBlocksAndVariants> {

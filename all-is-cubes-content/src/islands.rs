@@ -23,6 +23,7 @@ use crate::{TemplateParameters, free_editing_starter_inventory};
 
 // -------------------------------------------------------------------------------------------------
 
+#[optimize(size)]
 pub(crate) async fn islands(
     universe: &mut Universe,
     progress: YieldProgress,

@@ -203,6 +203,7 @@ impl VisitHandles for Fire {
 ///
 /// The block must have resolution 16.
 /// The universe [`time::TickSchedule`] must have divisor 60.
+#[optimize(size)]
 pub(crate) fn paint_clock(phase: time::Phase, cube: Cube) -> &'static Block {
     const BACKGROUND: &Block = &block::from_color!(0.7, 0.7, 0.4, 1.0);
     const MARKED: &Block = &block::from_color!(palette::ALMOST_BLACK);

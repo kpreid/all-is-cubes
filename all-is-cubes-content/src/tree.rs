@@ -69,6 +69,7 @@ impl TreeGrowth {
 
 /// Construct a tree log/branch block whose faces each have the specified cross-section size,
 /// or [`None`] for no branch in that direction.
+#[optimize(size)]
 pub(crate) fn make_log(
     blocks: &BlockProvider<LandscapeBlocks>,
     directions: FaceMap<Option<TreeGrowth>>,

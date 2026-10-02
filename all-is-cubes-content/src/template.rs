@@ -167,6 +167,7 @@ impl UniverseTemplate {
 
     /// Default value for [`TemplateParameters::size`].
     /// [`None`] if the template does not have a configurable size.
+    #[optimize(size)]
     pub const fn sizing(&self) -> Option<&TemplateSizing> {
         match self {
             UniverseTemplate::Menu => None,  // fixed size
@@ -231,6 +232,7 @@ impl UniverseTemplate {
 
     /// Create a new [`Universe`] based on this template's specifications.
     #[expect(clippy::missing_panics_doc, reason = "infallible unwraps")]
+    #[optimize(size)]
     pub async fn build(
         self,
         p: YieldProgress,
@@ -442,6 +444,7 @@ impl WhenceUniverse for TemplateAndParameters {
 /// Reload the template by spawning a freshly compiled `all-is-cubes` process to generate it.
 /// This only works if *this* process was started by `cargo run`.
 #[cfg(feature = "lukewarm-reload")]
+#[optimize(size)]
 async fn lukewarm_reload(
     this: TemplateAndParameters,
     progress: YieldProgress,
@@ -493,6 +496,7 @@ async fn lukewarm_reload(
 // Specific templates
 
 #[rustfmt::skip]
+#[optimize(size)]
 fn cornell_box(requested_size: GridSize) -> Result<Space, InGenError> {
     let box_size: GridSizeCoord =
         (requested_size.width

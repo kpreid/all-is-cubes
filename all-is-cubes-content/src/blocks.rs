@@ -102,6 +102,7 @@ struct ExplosionSounds {
 /// Add to `universe` demo-content blocks: all of [`DemoBlocks`] and [`LandscapeBlocks`].
 ///
 /// [`LandscapeBlocks`]: crate::landscape::LandscapeBlocks
+#[optimize(size)]
 pub async fn install_demo_blocks(
     txn: &mut UniverseTransaction,
     p: YieldProgress,
@@ -152,6 +153,7 @@ pub async fn install_demo_blocks(
 ///
 /// (Separating this function reduces binary size and `Future` size by keeping the
 /// complex code out of the `async` context.)
+#[optimize(size)]
 fn demo_blocks_generator(
     resolution: block::Resolution,
     explosion_sounds: &ExplosionSounds,

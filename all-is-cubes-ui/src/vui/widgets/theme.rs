@@ -37,6 +37,7 @@ impl WidgetTheme {
     /// # Errors
     ///
     /// Returns an error if the universe already contains the items that were to be installed.
+    #[optimize(size)]
     pub async fn new(
         read_ticket: ReadTicket<'_>,
         txn: &mut UniverseTransaction,
@@ -49,6 +50,7 @@ impl WidgetTheme {
 
     // TODO: make this public and documented but figure out what our general "linking and loading" story is
     #[doc(hidden)]
+    #[optimize(size)]
     pub fn from_provider(widget_blocks: BlockProvider<WidgetBlocks>) -> Self {
         Self {
             dialog_box_style: BoxStyle::from_nine_and_thin(
@@ -139,6 +141,7 @@ impl WidgetBlocks {
     /// # Errors
     ///
     /// Returns an error if the transaction already contains these blocks.
+    #[optimize(size)]
     pub fn new(
         txn: &mut UniverseTransaction,
         p: YieldProgress,

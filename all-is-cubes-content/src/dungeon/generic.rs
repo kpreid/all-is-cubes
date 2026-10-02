@@ -132,6 +132,7 @@ pub trait Theme<R> {
     ) -> Result<Option<Spawn>, InGenError>;
 }
 
+#[optimize(size)]
 pub fn build_dungeon<Room, ThemeT>(
     read_ticket: ReadTicket<'_>,
     space: &mut Space,

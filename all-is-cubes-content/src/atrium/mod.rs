@@ -47,6 +47,7 @@ const SUN_HEIGHT: u32 = 10;
 
 // -------------------------------------------------------------------------------------------------
 
+#[optimize(size)]
 pub(crate) async fn atrium(
     universe: &mut Universe,
     progress: YieldProgress,
@@ -59,6 +60,7 @@ pub(crate) async fn atrium(
     atrium_non_async(universe, &blocks)
 }
 
+#[optimize(size)]
 fn atrium_non_async(
     universe: &mut Universe,
     blocks: &BlockProvider<AtriumBlocks>,
@@ -332,6 +334,7 @@ fn atrium_non_async(
     Ok(space)
 }
 
+#[optimize(size)]
 fn map_text_block(
     ascii: u8,
     blocks: &BlockProvider<AtriumBlocks>,
@@ -426,6 +429,7 @@ fn map_text_block(
     }
 }
 
+#[optimize(size)]
 fn arch_row(
     ctx: &mut space::Mutation<'_, '_>,
     blocks: &BlockProvider<AtriumBlocks>,

@@ -78,6 +78,7 @@ impl BlockModule for DungeonBlocks {
 }
 
 /// Add [`DungeonBlocks`] to the universe.
+#[optimize(size)]
 pub(crate) async fn install_dungeon_blocks(
     txn: &mut UniverseTransaction,
     progress: YieldProgress,

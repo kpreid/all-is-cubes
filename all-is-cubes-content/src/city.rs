@@ -47,6 +47,7 @@ use exhibit::{Context, Exhibit, Placement};
 mod exhibits;
 use exhibits::DEMO_CITY_EXHIBITS;
 
+#[optimize(size)]
 pub(crate) async fn demo_city(
     universe: &mut Universe,
     mut progress: YieldProgress,
@@ -159,6 +160,7 @@ struct State<'u> {
 }
 
 impl<'u> State<'u> {
+    #[optimize(size)]
     fn new(universe: &'u mut Universe, params: TemplateParameters) -> Result<Self, InGenError> {
         let landscape_blocks =
             landscape::create_landscape_blocks_and_variants(
@@ -237,6 +239,7 @@ impl<'u> State<'u> {
     }
 
     #[inline(never)]
+    #[optimize(size)]
     fn place_terrain(&mut self) -> Result<(), InGenError> {
         let height_function = self.terrain_height_function();
         self.space.mutate(self.universe.read_ticket(), |m| {
@@ -254,6 +257,7 @@ impl<'u> State<'u> {
     }
 
     #[inline(never)]
+    #[optimize(size)]
     fn place_logo(&mut self) -> Result<(), InGenError> {
         let widget = vui::leaf_widget(logo_text());
         let r = self.planner.city_radius;
@@ -285,6 +289,7 @@ impl<'u> State<'u> {
         Ok(())
     }
 
+    #[optimize(size)]
     async fn plant_trees(&mut self, progress: YieldProgress) -> Result<(), InGenError> {
         // TODO: This routine can't place trees in `landscape_region()` but it should be able to.
         // Extend the planner to distinguish different kinds of obstruction.
@@ -400,6 +405,7 @@ impl<'u> State<'u> {
     }
 }
 
+#[optimize(size)]
 fn demo_tools(demo_blocks: &BlockProvider<DemoBlocks>) -> impl IntoIterator<Item = Slot> {
     [
         // Moves blocks away or towards the clicked face.
@@ -438,6 +444,7 @@ fn demo_tools(demo_blocks: &BlockProvider<DemoBlocks>) -> impl IntoIterator<Item
     .map(Slot::from)
 }
 
+#[optimize(size)]
 async fn place_exhibits_in_city(
     progress: YieldProgress,
     universe: &mut Universe,
@@ -505,6 +512,7 @@ async fn place_exhibits_in_city(
     Ok(())
 }
 
+#[optimize(size)]
 fn place_one_exhibit(
     universe: &mut Universe,
     demo_blocks: &BlockProvider<DemoBlocks>,
@@ -743,6 +751,7 @@ fn place_one_exhibit(
     Ok(())
 }
 
+#[optimize(size)]
 fn place_roads_and_tunnels(
     m: &mut space::Mutation<'_, '_>,
     demo_blocks: &BlockProvider<DemoBlocks>,
@@ -853,6 +862,7 @@ fn place_roads_and_tunnels(
     Ok(())
 }
 
+#[optimize(size)]
 fn place_lamppost(
     base_position: Cube,
     mut globe_position: Cube,
@@ -911,6 +921,7 @@ fn place_lamppost(
 /// Generate a Space containing text voxels to put on the signboard for an exhibit.
 ///
 /// The space's bounds extend upward from [0, 0, 0].
+#[optimize(size)]
 fn draw_exhibit_info(read_ticket: ReadTicket<'_>, exhibit: &Exhibit) -> Result<Space, InGenError> {
     let info_widgets: vui::WidgetTree = Arc::new(vui::LayoutTree::Stack {
         direction: Face::NY,
@@ -990,6 +1001,7 @@ impl CityPlanner {
     const SURFACE_Y: GridCoordinate = 1;
     const UNDERGROUND_FLOOR_Y: GridCoordinate = -10;
 
+    #[optimize(size)]
     pub fn new(space_bounds: GridAab) -> Self {
         let city_radius = exhibits::NEEDED_RADIUS
             .min(space_bounds.upper_bounds().x - 1)
