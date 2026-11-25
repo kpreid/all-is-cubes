@@ -190,7 +190,7 @@ pub fn winit_main_loop_and_init(
 }
 
 /// Creates a [`DesktopSession`] that can be run in an [`winit`] event loop.
-#[allow(clippy::large_stack_frames, reason = "wildly overestimated somehow")]
+#[allow(clippy::large_unopt_stack_frames)]
 pub async fn create_winit_wgpu_desktop_session(
     dsession: DesktopSession<(), ()>,
     window: WinAndState,
