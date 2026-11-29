@@ -40,6 +40,10 @@ pub(crate) struct OccupiedInternal;
 /// TODO: We should never have anything in the deepest plane. Reduce this and test that's ok.
 const MAX_PLANES: usize = Resolution::MAX.to_grid() as usize + 1;
 
+/// Type used for [`Analysis::occupied_planes()`].
+///
+/// TODO: `Cube` is not a good coordinate system type, but changing it while maintaining
+/// consistency requires deeper work such as adding coordinate systems to `GridAab`.
 type Rect = Box2D<GridCoordinate, Cube>;
 
 /// Box which bounds the voxel surface that needs triangles generated for it,
@@ -210,9 +214,18 @@ impl Analysis {
         all_is_cubes::math::ZMaj
     }
 
-    /// For each face normal, which depths will need any triangles generated.
-    /// Index 0 is depth 0 (the surface of the block volume), index 1 is one voxel
-    /// deeper, and so on.
+    /// Returns an iterator that, for a given surface orientation `face`, iterates over
+    /// the planes intersecting the analyzed block that have any visible surfaces,
+    /// and the bounding boxes of the surfaces within those planes.
+    ///
+    /// Each iterator item is a tuple of the depth of the plane relative to the surface of
+    /// the block, and the 2D bounding box of the surface that lies in that plane.
+    ///
+    /// The coordinate system used for expressing this information is the coordinate system
+    /// that is transformed *from* by [`Face::face_transform()`].
+    /// That is, applying [`Face::face_transform()`] to these bounding boxes, using the
+    /// depth value as the input Z coordinate, will result in the bounding box expressed
+    /// in the block’s local 3D coordinate system.
     pub(crate) fn occupied_planes(
         &self,
         face: Face,
