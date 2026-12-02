@@ -89,15 +89,21 @@ impl Tick {
     }
 
     /// Returns the phase of the originating clock *before* this tick happens.
-    /// (After this tick happens, the phase is this value plus 1, wrapped.)
+    ///
+    /// For normal ticks, after this tick happens, the phase is this value plus 1, wrapped.
+    /// For paused ticks, the clock phase does not change and this value is equal to
+    /// [`Tick::next_phase()`].
     pub fn prev_phase(self) -> Phase {
         self.prev_phase
     }
 
     /// Returns the phase of the originating clock *after* this tick happens.
-    /// (Before this tick happens, the phase is this value minus 1, wrapped.)
+    ///
+    /// For normal ticks, before this tick happens, the phase is this value minus 1, wrapped.
+    /// For paused ticks, the clock phase does not change and this value is equal to
+    /// [`Tick::prev_phase()`].
     pub fn next_phase(self) -> Phase {
-        (self.prev_phase + 1) % self.schedule.divisor
+        (self.prev_phase + u16::from(!self.paused)) % self.schedule.divisor
     }
 
     /// Set the paused flag. See [`Tick::paused`] for more information.
@@ -418,19 +424,19 @@ mod tests {
         assert_eq!(
             Vec::from_fn(10, |_| {
                 let tick = clock.advance(false);
-                (tick.prev_phase(), tick.next_phase())
+                (tick.prev_phase(), tick.next_phase(), clock.phase())
             }),
             [
-                (0, 1),
-                (1, 2),
-                (2, 0),
-                (0, 1),
-                (1, 2),
-                (2, 0),
-                (0, 1),
-                (1, 2),
-                (2, 0),
-                (0, 1)
+                (0, 1, 1),
+                (1, 2, 2),
+                (2, 0, 0),
+                (0, 1, 1),
+                (1, 2, 2),
+                (2, 0, 0),
+                (0, 1, 1),
+                (1, 2, 2),
+                (2, 0, 0),
+                (0, 1, 1)
             ],
         );
     }
@@ -439,6 +445,25 @@ mod tests {
     fn tick_schedule_duration() {
         let schedule = TickSchedule::per_second(60);
         assert_eq!(schedule.delta_t(), Duration::from_nanos(1_000_000_000 / 60));
+    }
+
+    #[test]
+    fn tick_paused_does_not_advance() {
+        let phase = 1;
+        let mut clock = Clock::new(TickSchedule::per_second(4), phase);
+        assert_eq!(clock.phase(), phase);
+
+        let tick = clock.advance(true);
+
+        assert_eq!(
+            (
+                tick.paused(),
+                tick.prev_phase(),
+                tick.next_phase(),
+                clock.phase()
+            ),
+            (true, phase, phase, phase)
+        );
     }
 
     #[test]
