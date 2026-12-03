@@ -1255,14 +1255,14 @@ mod tests {
             let b1 = &Block::builder()
                 .color(Rgba::WHITE)
                 .tick_action(block::TickAction {
-                    schedule: time::Schedule::EVERY_TICK,
+                    schedule: time::Recurrence::EVERY_TICK,
                     operation: Operation::Become(result1.clone()),
                 })
                 .build();
             let b2 = &Block::builder()
                 .color(Rgba::WHITE)
                 .tick_action(block::TickAction {
-                    schedule: time::Schedule::EVERY_TICK,
+                    schedule: time::Recurrence::EVERY_TICK,
                     operation: Operation::Become(result2.clone()),
                 })
                 .build();
@@ -1270,7 +1270,7 @@ mod tests {
             assert_eq!(
                 eval_compose(&universe, b1, Over, b2).attributes().tick_action,
                 Some(block::TickAction {
-                    schedule: time::Schedule::EVERY_TICK,
+                    schedule: time::Recurrence::EVERY_TICK,
                     operation: Operation::Become(
                         result2.with_modifier(Composite::new(result1, Over))
                     )

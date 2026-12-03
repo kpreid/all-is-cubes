@@ -718,7 +718,7 @@ fn block_tick_action_does_not_run_paused() {
         .color(Rgba::WHITE)
         .tick_action(TickAction {
             operation: Operation::Become(AIR),
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         })
         .build();
     let mut space = Space::empty_positive(1, 1, 1);
@@ -747,7 +747,7 @@ fn block_tick_action_timing() {
         from.modifiers_mut().push(
             Some(TickAction {
                 operation: Operation::Become(to.clone()),
-                schedule: time::Schedule::from_period(NonZeroU16::new(2).unwrap()),
+                schedule: time::Recurrence::from_period(NonZeroU16::new(2).unwrap()),
             })
             .into(),
         );
@@ -810,7 +810,7 @@ fn block_tick_action_conflict() {
                     )]
                     .into(),
                 ),
-                schedule: time::Schedule::from_period(NonZeroU16::new(1).unwrap()),
+                schedule: time::Recurrence::from_period(NonZeroU16::new(1).unwrap()),
             })
             .into(),
         );
@@ -900,7 +900,7 @@ fn block_tick_action_repeats() {
                 )]
                 .into(),
             ),
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         })
         .build();
     let mut space = Space::empty_positive(1, 2, 1);

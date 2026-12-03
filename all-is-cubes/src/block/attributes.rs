@@ -807,7 +807,7 @@ pub struct TickAction {
     /// For example, if this is `1`, then it will be executed on every tick.
     //---
     // TODO: This should probably be its own data type
-    pub schedule: time::Schedule,
+    pub schedule: time::Recurrence,
 }
 
 impl BlRotate for TickAction {
@@ -837,7 +837,7 @@ impl From<Operation> for TickAction {
     fn from(operation: Operation) -> Self {
         Self {
             operation,
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         }
     }
 }

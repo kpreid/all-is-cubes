@@ -132,14 +132,14 @@ impl Tick {
 /// Specifies which [`Tick`]s a repeating event occurs on.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct Schedule {
+pub struct Recurrence {
     period: NonZeroU16,
     // TODO: add a relative-phase field. Or, consider replacing `period` with a bitmask
     // covering all ticks (if we restrict the max divisor to a size for which that is sane).
 }
 
-impl Schedule {
-    /// Schedule which includes every tick.
+impl Recurrence {
+    /// Repeats every tick.
     pub const EVERY_TICK: Self = Self {
         period: NonZeroU16::MIN,
     };
@@ -151,7 +151,7 @@ impl Schedule {
     /// If it is not, then schedule will have uneven periods.
     /// If it is zero, it will be replaced with 1.
     pub fn from_period(period: NonZeroU16) -> Self {
-        Schedule { period }
+        Recurrence { period }
     }
 
     /// Returns whether this schedule specifies that the event should occur during the given `tick`.
@@ -181,7 +181,7 @@ impl Schedule {
 ///
 /// This design provides the following properties:
 ///
-/// * Simulation systems with different [`Schedule`]s will proceed in simple ratios to each
+/// * Simulation systems with different [`Recurrence`]s will proceed in simple ratios to each
 ///   other.
 /// * The only information which needs to be persistently stored is the _phase_ of the
 ///   clock — that is, how many ticks have elapsed since the last whole base duration.
@@ -469,7 +469,7 @@ mod tests {
     #[test]
     fn schedule_evaluation() {
         let mut clock = Clock::new(TickSchedule::per_second(8), 0);
-        let schedule = Schedule::from_period(NonZeroU16::new(4).unwrap());
+        let schedule = Recurrence::from_period(NonZeroU16::new(4).unwrap());
         assert_eq!(
             Vec::from_fn(16, |_| {
                 let tick = clock.advance(false);

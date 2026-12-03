@@ -42,7 +42,7 @@ pub struct Move {
     /// When to apply the velocity.
     ///
     /// If `self.velocity` is zero, this is ignored.
-    pub schedule: time::Schedule,
+    pub schedule: time::Recurrence,
 }
 
 impl Move {
@@ -53,7 +53,7 @@ impl Move {
             resolution,
             distance,
             velocity,
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         }
     }
 
@@ -260,7 +260,7 @@ mod tests {
             resolution,
             distance: 1,
             velocity: 0,
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         });
 
         let expected_bounds = GridAab::from_lower_size([0, 1, 0], [2, 1, 2]);
@@ -321,7 +321,7 @@ mod tests {
             resolution,
             distance: 1,
             velocity: 0,
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         });
 
         let expected_bounds = GridAab::from_lower_size([0, 1, 0], [2, 1, 2]);
@@ -383,7 +383,7 @@ mod tests {
             resolution: move_resolution,
             distance: 1,
             velocity: 0,
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         });
 
         let expected_bounds = GridAab::from_lower_size([0, 1, 0], [4, 3, 4]);
@@ -443,7 +443,7 @@ mod tests {
             resolution: R2,
             distance: 1,
             velocity: 0,
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         });
 
         assert_eq!(
@@ -519,7 +519,7 @@ mod tests {
                 resolution: R32,
                 distance: 10,
                 velocity: 10,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             })
             .with_modifier(R);
 
@@ -529,7 +529,7 @@ mod tests {
                 resolution: R32,
                 distance: 20,
                 velocity: 10,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             })
             .with_modifier(R);
 
@@ -553,7 +553,7 @@ mod tests {
                 resolution: R32,
                 distance: 10,
                 velocity: 10,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             })
             .with_modifier(composite.clone());
 
@@ -563,7 +563,7 @@ mod tests {
                 resolution: R32,
                 distance: 20,
                 velocity: 10,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             })
             .with_modifier(composite);
 
@@ -585,7 +585,7 @@ mod tests {
                 resolution: R32,
                 distance: 10,
                 velocity: 10,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             }),
             block::CompositeOperator::Over,
         ));
@@ -596,7 +596,7 @@ mod tests {
                 resolution: R32,
                 distance: 20,
                 velocity: 10,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             }),
             block::CompositeOperator::Over,
         ));

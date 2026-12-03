@@ -91,6 +91,7 @@
     * Renamed `math::Face6` to `Face`.
     * Renamed `space::{Space, Read}::get_lighting()` to `get_light()`.
     * Renamed `time::Tick::delta_t()` to `delta_t_duration()`, to make room for other variations.
+    * Renamed `time::Schedule` to `time::Recurrence`.
 
 * `all-is-cubes-content` library:
     * Renamed `UniverseTemplate::LightingBench` to `LightBench`.

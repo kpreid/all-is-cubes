@@ -112,7 +112,7 @@ mod tests {
             })
             .tick_action(block::TickAction {
                 operation: op::Operation::Become(block::AIR),
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             })
             .activation_action(op::Operation::Become(block::AIR))
             .build();

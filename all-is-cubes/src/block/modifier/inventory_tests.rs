@@ -43,7 +43,7 @@ fn inventory_preserves_attributes() {
         .activation_action(expected_action.clone())
         .tick_action(block::TickAction {
             operation: expected_action.clone(),
-            schedule: time::Schedule::EVERY_TICK,
+            schedule: time::Recurrence::EVERY_TICK,
         })
         .color(Rgba::TRANSPARENT)
         .inventory_config(iib.clone())
@@ -63,7 +63,7 @@ fn inventory_preserves_attributes() {
             activation_action: Some(expected_action.clone()),
             tick_action: Some(block::TickAction {
                 operation: expected_action,
-                schedule: time::Schedule::EVERY_TICK,
+                schedule: time::Recurrence::EVERY_TICK,
             }),
             animation_hint: block::AnimationHint::replacement(block::AnimationChange::Shape)
                 | block::AnimationHint::redefinition(block::AnimationChange::Shape),

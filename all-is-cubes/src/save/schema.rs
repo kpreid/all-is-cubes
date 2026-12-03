@@ -34,7 +34,7 @@ use crate::math::{
     Aab, Face, GridAab, GridCoordinate, GridRotation, NotNan, PositiveSign, ZeroOne, ps32,
 };
 use crate::save::compress::{GzSerde, Leu16};
-use crate::time::Schedule;
+use crate::time::Recurrence;
 use crate::universe::Handle;
 use crate::{behavior, block, character, inv, op, sound, space, tag, universe};
 
@@ -126,7 +126,7 @@ pub(crate) enum RotationPlacementRuleSer {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct TickActionSerV1 {
     pub operation: op::Operation,
-    pub schedule: Schedule,
+    pub schedule: Recurrence,
 }
 /// Unversioned because it's versioned by the parent struct
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -225,7 +225,7 @@ pub(crate) struct MoveSerV1 {
     pub resolution: block::Resolution,
     pub distance: u8,
     pub velocity: i8,
-    pub schedule: Schedule,
+    pub schedule: Recurrence,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

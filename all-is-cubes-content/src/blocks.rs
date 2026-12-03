@@ -637,7 +637,7 @@ fn demo_blocks_generator(
                                 provider[BecomeBlinker(state.next())].clone(),
                             )),
                         },
-                        schedule: time::Schedule::from_period(NonZeroU16::new(60).unwrap()),
+                        schedule: time::Recurrence::from_period(NonZeroU16::new(60).unwrap()),
                     }))
                     .build()
             }
@@ -772,7 +772,7 @@ fn demo_blocks_generator(
                     })?
                     .tick_action(TickAction {
                         operation: Operation::Neighbors(neighbor_ops),
-                        schedule: time::Schedule::from_period(NonZeroU16::new(2).unwrap()),
+                        schedule: time::Recurrence::from_period(NonZeroU16::new(2).unwrap()),
                     })
                     .ambient_sound(match timer {
                         // fuse burning
@@ -809,7 +809,7 @@ fn demo_blocks_generator(
                         ]
                         .into(),
                     ),
-                    schedule: time::Schedule::EVERY_TICK,
+                    schedule: time::Recurrence::EVERY_TICK,
                 })
                 .build_txn(txn),
 

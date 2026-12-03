@@ -31,7 +31,7 @@ pub(crate) struct AnimatedVoxels<F> {
     frame: u64,
 
     /// When to increment the frame number.
-    schedule: time::Schedule,
+    schedule: time::Recurrence,
 }
 
 impl<F: Fn(Cube, u64) -> Block + Clone + 'static> AnimatedVoxels<F> {
@@ -39,7 +39,7 @@ impl<F: Fn(Cube, u64) -> Block + Clone + 'static> AnimatedVoxels<F> {
         Self {
             function,
             frame: 0,
-            schedule: time::Schedule::from_period(core::num::NonZeroU16::new(4).unwrap()),
+            schedule: time::Recurrence::from_period(core::num::NonZeroU16::new(4).unwrap()),
         }
     }
 
@@ -103,7 +103,7 @@ pub(crate) struct Fire {
     // TODO: should be using the attachment bounds instead of internally stored bounds
     fire_state: Vol<Box<[u8]>>,
     rng: Xoshiro256Plus,
-    schedule: time::Schedule,
+    schedule: time::Recurrence,
 }
 
 impl Fire {
@@ -126,7 +126,7 @@ impl Fire {
             blocks,
             fire_state: Vol::from_fn(bounds, |_cube| 0),
             rng,
-            schedule: time::Schedule::from_period(core::num::NonZeroU16::new(2).unwrap()),
+            schedule: time::Recurrence::from_period(core::num::NonZeroU16::new(2).unwrap()),
         }
     }
 

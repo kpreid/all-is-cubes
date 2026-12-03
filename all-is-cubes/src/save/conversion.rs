@@ -1073,7 +1073,7 @@ mod time {
     use super::*;
     use crate::time;
 
-    impl Serialize for time::Schedule {
+    impl Serialize for time::Recurrence {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             schema::ScheduleSer::ScheduleV1 {
                 period: self
@@ -1084,13 +1084,13 @@ mod time {
         }
     }
 
-    impl<'de> Deserialize<'de> for time::Schedule {
+    impl<'de> Deserialize<'de> for time::Recurrence {
         fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
         where
             D: Deserializer<'de>,
         {
             Ok(match schema::ScheduleSer::deserialize(deserializer)? {
-                schema::ScheduleSer::ScheduleV1 { period } => time::Schedule::from_period(period),
+                schema::ScheduleSer::ScheduleV1 { period } => time::Recurrence::from_period(period),
             })
         }
     }

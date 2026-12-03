@@ -211,7 +211,7 @@ mod block {
                 .rotation_rule(block::RotationPlacementRule::Attach { by: Face::PX })
                 .tick_action(Some(block::TickAction {
                     operation: op::Operation::Become(AIR),
-                    schedule: time::Schedule::from_period(NonZeroU16::new(3).unwrap()),
+                    schedule: time::Recurrence::from_period(NonZeroU16::new(3).unwrap()),
                 }))
                 .light_emission(Rgb::new(1.0, 0.0, 10.0))
                 .animation_hint(AnimationHint {

@@ -96,7 +96,7 @@ fn PROJECTILE(ctx: Context<'_>) {
 
     let tick_action = launch_automatically.then(|| block::TickAction {
         operation: launch_operation.clone(),
-        schedule: time::Schedule::from_period(NonZero::new(60).unwrap()),
+        schedule: time::Recurrence::from_period(NonZero::new(60).unwrap()),
     });
 
     let launcher = Block::builder()
