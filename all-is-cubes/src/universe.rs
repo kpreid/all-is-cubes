@@ -44,7 +44,9 @@ pub use builtin::{Builtin, UnknownBuiltin};
 mod ecs_details;
 use ecs_details::NameMap;
 pub use ecs_details::PubliclyMutableComponent;
-pub(crate) use ecs_details::{CurrentStep, InfoCollector, Membership, QueryStateBundle};
+pub(crate) use ecs_details::{
+    CurrentStep, InfoCollector, Membership, QueryStateBundle, step_is_not_paused,
+};
 
 mod ephemeral;
 pub use ephemeral::EphemeralOpaque;

@@ -224,6 +224,15 @@ impl CurrentStep {
     }
 }
 
+/// [`ecs::SystemCondition`] for steps that actually advance time.
+///
+/// Using this is only necessary when using a schedule other than [`time::schedule::Step`],
+/// because that schedule is only run when not paused, and so every system in that schedule
+/// acts as if it already has this condition.
+pub(crate) fn step_is_not_paused(current_step: ecs::Res<'_, CurrentStep>) -> bool {
+    current_step.get().is_ok_and(|s| !s.tick.paused())
+}
+
 #[derive(Clone)]
 #[non_exhaustive]
 pub(crate) struct StepInput {

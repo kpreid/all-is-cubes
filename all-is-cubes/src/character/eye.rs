@@ -49,6 +49,8 @@ pub(crate) struct CharacterEye {
 /// State of the entity’s [`Body`] at the end of the previous step.
 ///
 /// The value of this is captured from the current step during [`time::Schedule::BeforeStep`].
+/// If the current step is `paused`, it is not updated, so the value of this during and after a
+/// a step will always reflect the state one clock period (`delta_t`) earlier.
 ///
 /// This component is used for interpolated view transforms and as an input to eye position
 /// dynamics. Its default value represents no steps having occurred yet.
@@ -103,7 +105,9 @@ pub(crate) fn add_eye_systems(world: &mut ecs::World) {
     let mut schedules = world.resource_mut::<ecs::Schedules>();
     schedules.add_systems(
         time::schedule::BeforeStep,
-        record_previous_velocity.before(super::step::early_character_input_system),
+        record_previous_velocity
+            .before(super::step::early_character_input_system)
+            .run_if(universe::step_is_not_paused),
     );
     schedules.add_systems(
         time::schedule::Step,
