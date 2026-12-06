@@ -1167,27 +1167,12 @@ dependencies = [
 
 [[package]]
 name = "bit-set"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09ec2f926cc3060f09db9ebc5b52823d85268d24bb917e472c0c4bea35780a7d"
-dependencies = [
- "bit-vec 0.9.1",
-]
-
-[[package]]
-name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
 dependencies = [
- "bit-vec 0.10.2",
+ "bit-vec",
 ]
-
-[[package]]
-name = "bit-vec"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
 
 [[package]]
 name = "bit-vec"
@@ -3782,37 +3767,12 @@ checksum = "add0ac067452ff1aca8c5002111bd6b1c895baee6e45fcbc44e0193aea17be56"
 
 [[package]]
 name = "naga"
-version = "30.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23bf0a141a9ab6f07dbb492db53245e464bc9db42f407772d9ae03d83a2c1033"
-dependencies = [
- "arrayvec",
- "bit-set 0.10.0",
- "bitflags 2.13.1",
- "cfg-if",
- "cfg_aliases",
- "codespan-reporting",
- "half",
- "hashbrown 0.17.1",
- "indexmap",
- "libm",
- "log",
- "naga-types 30.0.0",
- "num-traits",
- "once_cell",
- "rustc-hash 1.1.0",
- "thiserror 2.0.18",
- "unicode-ident",
-]
-
-[[package]]
-name = "naga"
 version = "31.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508"
 dependencies = [
  "arrayvec",
- "bit-set 0.11.1",
+ "bit-set",
  "bitflags 2.13.1",
  "cfg-if",
  "cfg_aliases",
@@ -3833,24 +3793,24 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-back"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2180d138bf4bfc5d880fe2e666cc4ec76f188e8deba3af32d16f9188a27fee09"
+checksum = "196b6cc06c296fedfa9f5a3e41b026fa5d8cbe01b71476c6f51d974d5ff045a2"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.1",
  "half",
  "mutants 0.0.4",
- "naga 30.0.0",
+ "naga",
  "once_cell",
  "proc-macro2",
 ]
 
 [[package]]
 name = "naga-rust-embed"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "950f9d2eddc84a9916f58e59def51ad856cd5b626d1c28110429eb596e165d86"
+checksum = "ec5307a919fdd91b6228534e324d2544fed4a2410f552d9ad3bd9bc9eebe8514"
 dependencies = [
  "naga-rust-macros",
  "naga-rust-rt",
@@ -3858,21 +3818,21 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-macros"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e54fe419526cf7947212bfbd956699654c30c5d24b534830aa76b5b8d5b807b7"
+checksum = "110cbb2e6cbb697f3ba6dbce38079dd46c8a22724c26ffc34f01cc14898afa92"
 dependencies = [
  "litrs",
- "naga 30.0.0",
+ "naga",
  "naga-rust-back",
  "proc-macro2",
 ]
 
 [[package]]
 name = "naga-rust-rt"
-version = "0.4.0"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a618df7e722592ba6e96191572df86ab1c7998e7e4e6592885f3960ad4ed13f0"
+checksum = "58d5d4540a756ebbba0af22c761205ccd200c49e207ee58a9ca5f7f691e81c57"
 dependencies = [
  "bytemuck",
  "mutants 0.0.4",
@@ -7577,7 +7537,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "js-sys",
  "log",
- "naga 31.0.1",
+ "naga",
  "profiling",
  "raw-window-handle",
  "smallvec",
@@ -7598,8 +7558,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827"
 dependencies = [
  "arrayvec",
- "bit-set 0.11.1",
- "bit-vec 0.10.2",
+ "bit-set",
+ "bit-vec",
  "bitflags 2.13.1",
  "bytemuck",
  "cfg_aliases",
@@ -7607,7 +7567,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
  "log",
- "naga 31.0.1",
+ "naga",
  "naga-types 31.0.1",
  "num-traits",
  "profiling",
@@ -7671,7 +7631,7 @@ dependencies = [
  "android_system_properties",
  "arrayvec",
  "ash",
- "bit-set 0.11.1",
+ "bit-set",
  "bitflags 2.13.1",
  "block2 0.6.2",
  "bytemuck",
@@ -7686,7 +7646,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
- "naga 31.0.1",
+ "naga",
  "naga-types 31.0.1",
  "ndk-sys",
  "objc2 0.6.4",
@@ -7722,7 +7682,7 @@ version = "31.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c4f06350741a4f03d1e075819766f5424b5fd5dafa7b3d150db2d1bda3901229"
 dependencies = [
- "naga 31.0.1",
+ "naga",
  "wgpu-types 31.0.1",
 ]
 

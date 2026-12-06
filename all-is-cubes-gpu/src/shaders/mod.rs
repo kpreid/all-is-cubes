@@ -181,6 +181,7 @@ macro_rules! include_wgsl_no_tests {
             naga_rust_embed::include_wgsl_mr!(
                 // When not testing, we only want to share structs.
                 include_functions = false,
+                include_documentation = true,
                 public_items = true,
                 rule(derive(bytemuck::NoUninit)),
                 $path
@@ -196,6 +197,7 @@ cfg_select! {
                     naga_rust_embed::include_wgsl_mr!(
                         // Include functions so we can test them.
                         include_functions = true,
+                        include_documentation = true,
                         resource_struct = Resources,
                         allow_unimplemented = true,
 
