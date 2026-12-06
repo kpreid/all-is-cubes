@@ -50,7 +50,11 @@ fn COLORS(ctx: Context<'_>) {
                         .string(description)
                         .font(Builtin::font_body_text().clone())
                         .foreground(demo_blocks[DemoBlocks::LabelTextVoxel].clone())
-                        .resolution(R64)
+                        // TODO: use R64 with a reduced line height instead, once text supports that
+                        .layout_bounds(
+                            R128,
+                            const { GridAab::tiny(point3(3, 0, 0), size3(128 - 3, 128 - 1, 128)) },
+                        )
                         .positioning(text::Positioning {
                             line_y: text::PositioningY::BodyTop,
                             ..text::Positioning::LOW
