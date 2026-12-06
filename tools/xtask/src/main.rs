@@ -367,14 +367,21 @@ fn run_command(context: &Context<'_>, command: XtaskCommand) -> Result<(), Actio
                 }
                 Ok(())
             })?;
-            run_command(
-                context,
-                XtaskCommand::Update {
-                    to: UpdateTo::Minimal,
-                    dry_run: true,
-                    additional_args: vec!["--quiet".into()],
-                },
-            )?;
+
+            context.do_for_all_workspaces(|_| {
+                cmd!(context.sh, "cargo +nightly")
+                    // Don’t error out on too-new deps.
+                    // This is safe because it’s a dry run.
+                    .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
+                    .args([
+                        "update",
+                        "-Zdirect-minimal-versions",
+                        "--dry-run",
+                        "--quiet",
+                    ])
+                    .run()?;
+                Ok(())
+            })?;
         }
         XtaskCommand::SetVersion { version } => {
             /// Given a dependency table entry like `foo = "1.2.3"` or
