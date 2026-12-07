@@ -48,11 +48,7 @@ impl Default for State {
 }
 
 impl State {
-    pub(crate) fn step(&mut self, space: &space::Read<'_>, vt: camera::ViewTransform, dt: f64) {
-        if dt == 0. {
-            return;
-        }
-
+    pub(crate) fn step(&mut self, space: &space::Read<'_>, vt: camera::ViewTransform) {
         self.sample_sound(space, vt);
         self.output.set_to_weighted_sum_of(ps32(1.0), self.samples.iter());
 

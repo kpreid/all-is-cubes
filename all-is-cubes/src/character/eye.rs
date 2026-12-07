@@ -202,7 +202,6 @@ fn step_exposure(
 fn step_ambient_sound(
     lex: rg::LogExecution,
     universe_id: ecs::Res<universe::UniverseId>,
-    current_step: ecs::Res<universe::CurrentStep>,
     eyes: ecs::Query<(
         &ParentSpace,
         &Body,
@@ -210,16 +209,14 @@ fn step_ambient_sound(
         &mut character::ambient_sound::State,
     )>,
     spaces: universe::HandleReadQuery<space::Space>,
-) -> ecs::Result {
+) {
     let _lex = lex.name("ambient_sound", "-");
-    let tick = current_step.get()?.tick;
-    let dt = tick.delta_t_f64();
 
     // TODO: Skip characters that are not actually using ambient sound for anything.
     // The simplest way to do this would be to omit the `ambient_sound::State` component,
     // but we would need plumbing for when to add/remove it.
 
-    for (ParentSpace(space_handle), body, eye, mut exposure) in eyes {
+    for (ParentSpace(space_handle), body, eye, mut sound_state) in eyes {
         let Ok(space) = space_handle.read_from_query(*universe_id, &spaces) else {
             continue;
         };
@@ -229,8 +226,6 @@ fn step_ambient_sound(
             time::RenderOffset::LATEST,
         );
 
-        exposure.step(&space, view_transform, dt);
+        sound_state.step(&space, view_transform);
     }
-
-    Ok(())
 }
