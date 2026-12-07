@@ -131,6 +131,9 @@ fn step_eye_position(
     let _lex = lex.name("eye_position", "-");
     let tick = current_step.get()?.tick;
     let dt = tick.delta_t_f64();
+    if dt == 0. {
+        unreachable!("should not have run this system while paused")
+    }
     for (
         body,
         &PreviousBodyState {

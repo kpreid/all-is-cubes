@@ -270,17 +270,24 @@ impl InputProcessor {
     /// This method should be called *after* [`apply_input`](Self::apply_input), when
     /// applicable.
     pub(crate) fn step(&mut self, tick: Tick) {
-        let mut to_drop = Vec::new();
-        for (key, duration) in self.momentary_timeout.iter_mut() {
-            if let Some(reduced) = duration.checked_sub(tick.delta_t_duration()) {
-                *duration = reduced;
-            } else {
-                to_drop.push(*key);
+        // If we’re using `key_momentary()`, process keys.
+        // TODO: This should be done in terms of real time passed, not simulation time.
+        if !self.momentary_timeout.is_empty()
+            && let delta_t = tick.delta_t_duration()
+            && !delta_t.is_zero()
+        {
+            let mut to_drop = Vec::new();
+            for (key, duration) in self.momentary_timeout.iter_mut() {
+                if let Some(reduced) = duration.checked_sub(tick.delta_t_duration()) {
+                    *duration = reduced;
+                } else {
+                    to_drop.push(*key);
+                }
             }
-        }
-        for key in to_drop.drain(..) {
-            self.momentary_timeout.remove(&key);
-            self.key_up(key);
+            for key in to_drop.drain(..) {
+                self.momentary_timeout.remove(&key);
+                self.key_up(key);
+            }
         }
 
         self.mouselook_buffer = Vector2D::zero();

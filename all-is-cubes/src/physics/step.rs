@@ -321,6 +321,7 @@ pub(crate) fn step_one_body(
     let _ = rerun_destination;
 
     assert!(contact_set.is_empty());
+    assert!(!tick.paused());
 
     let velocity_before_gravity_and_collision = body.velocity;
     let dt = tick.delta_t_ps64();
