@@ -70,12 +70,21 @@ impl Tick {
         }
     }
 
-    /// Returns the amount of time passed, as a [`Duration`].
+    /// Returns the amount of time passed in the simulation, as a [`Duration`].
+    ///
+    /// Note that this value is zero if [`Tick::paused()`].
     pub fn delta_t_duration(self) -> Duration {
-        self.schedule.delta_t()
+        if self.paused {
+            Duration::ZERO
+        } else {
+            self.schedule.delta_t()
+        }
     }
 
-    /// Returns the amount of time passed, as a restricted floating-point number of seconds.
+    /// Returns the amount of time passed in the simulation,
+    /// as a restricted floating-point number of seconds.
+    ///
+    /// Note that this value is zero if [`Tick::paused()`]. Beware dividing by zero.
     pub fn delta_t_ps64(self) -> PositiveSign<f64> {
         // We could probably avoid the clamping and do an unchecked construction,
         // but [`Duration::as_secs_f64()`] doesn’t specifically promise it won’t return
@@ -83,7 +92,10 @@ impl Tick {
         PositiveSign::<f64>::new_clamped(self.delta_t_duration().as_secs_f64())
     }
 
-    /// Returns the amount of time passed, as a floating-point number of seconds.
+    /// Returns the amount of time passed in the simulation,
+    /// as a floating-point number of seconds.
+    ///
+    /// Note that this value is zero if [`Tick::paused()`]. Beware dividing by zero.
     pub fn delta_t_f64(self) -> f64 {
         self.delta_t_ps64().into_inner()
     }
@@ -91,7 +103,8 @@ impl Tick {
     /// Returns the phase of the originating clock *before* this tick happens.
     ///
     /// For normal ticks, after this tick happens, the phase is this value plus 1, wrapped.
-    /// For paused ticks, the clock phase does not change and this value is equal to
+    /// For [paused ticks][fn@Tick::paused],
+    /// the clock phase does not change and this value is equal to
     /// [`Tick::next_phase()`].
     pub fn prev_phase(self) -> Phase {
         self.prev_phase
@@ -100,13 +113,14 @@ impl Tick {
     /// Returns the phase of the originating clock *after* this tick happens.
     ///
     /// For normal ticks, before this tick happens, the phase is this value minus 1, wrapped.
-    /// For paused ticks, the clock phase does not change and this value is equal to
+    /// For [paused ticks][fn@Tick::paused],
+    /// the clock phase does not change and this value is equal to
     /// [`Tick::prev_phase()`].
     pub fn next_phase(self) -> Phase {
         (self.prev_phase + u16::from(!self.paused)) % self.schedule.divisor
     }
 
-    /// Set the paused flag. See [`Tick::paused`] for more information.
+    /// Set the paused flag. See [`Tick::paused()`] for more information.
     #[must_use]
     pub fn pause(self) -> Self {
         Self {
@@ -115,13 +129,16 @@ impl Tick {
         }
     }
 
-    /// Returns the "paused" state of this Tick. If true, then step operations should
-    /// not perform any changes that reflect "in-game" time passing. They should still
-    /// take care of the side effects of other mutations/transactions, particularly where
-    /// not doing so might lead to a stale or inconsistent view.
+    /// Returns the "paused" state of this Tick.
+    /// If true, then step operations do not perform any changes that reflect simulated time
+    /// passing, and are instead responsible for updating derived state that must change due
+    /// to other mutations taking place outside of simulated time, so that:
     ///
-    /// Note that functions which propagate ticks to subordinate game objects are free to
-    /// not propagate paused ticks. TODO: The exact policies are not yet settled.
+    /// * Editing the world while time is paused works as expected.
+    /// * Multiple rendered frames can be produced in between simulation steps,
+    ///   taking into account the effects of input such as mouselook affecting the camera.
+    //---
+    // Internal note: Some ECS systems are not executed at all when paused.
     pub fn paused(&self) -> bool {
         self.paused
     }
@@ -460,9 +477,10 @@ mod tests {
                 tick.paused(),
                 tick.prev_phase(),
                 tick.next_phase(),
-                clock.phase()
+                clock.phase(),
+                tick.delta_t_f64(),
             ),
-            (true, phase, phase, phase)
+            (true, phase, phase, phase, 0.0),
         );
     }
 
