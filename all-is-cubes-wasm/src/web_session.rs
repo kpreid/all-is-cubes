@@ -631,11 +631,19 @@ fn map_keyboard_event(event: &KeyboardEvent) -> Option<Key> {
 }
 
 fn wasm_memory_size_info() -> impl fmt::Display {
+    /// Size of a Wasm page in bytes.
+    ///
+    /// I don’t know of a way to obtain this value without hardcoding it.
     const PAGE_SIZE: usize = 65536;
+
     const MIB_PER_PAGE: usize = 1024 * 1024 / PAGE_SIZE;
     static LAST_PAGE_COUNT: atomic::AtomicUsize = atomic::AtomicUsize::new(0);
 
-    let current_page_count = core::arch::wasm32::memory_size::<0>();
+    let current_page_count = cfg_select! {
+        target_arch = "wasm32" => core::arch::wasm32::memory_size::<0>(),
+        target_arch = "wasm64" => core::arch::wasm64::memory_size::<0>(),
+        _ => unimplemented!("unknown architecture"),
+    };
     let last_page_count = LAST_PAGE_COUNT.swap(current_page_count, atomic::Ordering::Relaxed);
     let delta_page_count = current_page_count.cast_signed() - last_page_count.cast_signed();
 

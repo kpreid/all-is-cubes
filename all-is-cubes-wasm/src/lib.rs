@@ -1,3 +1,7 @@
+// Currently needed to access core::arch::wasm64::memory_size().
+// All wasm64 targets are unstable so this does not affect builds with stable Rust.
+#![cfg_attr(target_arch = "wasm64", feature(simd_wasm64))]
+
 //! Web client for All is Cubes.
 //!
 //! If this documentation looks strangely blank, it's because non-wasm builds have
