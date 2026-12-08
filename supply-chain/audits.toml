@@ -564,6 +564,16 @@ who = "Kevin Reid <kpreid@switchb.org>"
 criteria = "safe-to-deploy"
 delta = "1.0.149 -> 1.0.151"
 
+[[audits.serde_json]]
+who = "Kevin Reid <kpreid@switchb.org>"
+criteria = "safe-to-deploy"
+delta = "1.0.151 -> 1.0.154"
+
+[[audits.serde_json]]
+who = "Kevin Reid <kpreid@switchb.org>"
+criteria = "safe-to-deploy"
+delta = "1.0.154 -> 1.0.157"
+
 [[audits.similar]]
 who = "Kevin Reid <kpreid@switchb.org>"
 criteria = "safe-to-deploy"
