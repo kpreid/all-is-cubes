@@ -18,7 +18,7 @@ use crate::block::{self, BlockDefStepInfo};
 use crate::character::{self, Character};
 use crate::physics::{self, BodyStepInfo};
 use crate::save::WhenceUniverse;
-use crate::space::{self, Space, SpaceStepInfo};
+use crate::space::{self, LightUpdatesInfo, Space, SpaceStepInfo};
 use crate::time;
 use crate::transaction::{ExecuteError, Transactional};
 use crate::util::{ConciseDebug, Refmt as _, ShowStatus, StatusText};
@@ -45,7 +45,8 @@ mod ecs_details;
 use ecs_details::NameMap;
 pub use ecs_details::PubliclyMutableComponent;
 pub(crate) use ecs_details::{
-    CurrentStep, InfoCollector, Membership, QueryStateBundle, step_is_not_paused,
+    CurrentStep, InfoCollector, Membership, OutsideStepInfoCollector, QueryStateBundle, StepInput,
+    step_is_not_paused,
 };
 
 mod ephemeral;
@@ -311,11 +312,17 @@ impl Universe {
         result
     }
 
-    /// Advance time for all members.
+    /// Advance time for the contents of the universe.
     ///
-    /// * `deadline` is when to stop computing flexible things such as light transport.
+    /// Time proceeds forward by one period of the universe’s [`Clock`][time::Clock], or zero if
+    /// `paused` is true. Paused steps are useful when the universe has been mutated by outside
+    /// input, such as character control or editors, to update state derived from those changes,
+    /// such as block evaluations.
+    ///
+    /// You should typically also call [`Universe::compute_outside_step()`] afterward.
+    /// If you do not, light data will not be updated.
     #[expect(clippy::missing_panics_doc, reason = "all panics are bugs")]
-    pub fn step(&mut self, paused: bool, deadline: time::Deadline) -> UniverseStepInfo {
+    pub fn step(&mut self, paused: bool) -> UniverseStepInfo {
         #![expect(clippy::unwrap_used, reason = "TODO")]
 
         let start_time = time::Instant::now();
@@ -323,7 +330,7 @@ impl Universe {
         self.world.run_schedule(time::schedule::BeforeStepReset);
 
         let tick = self.world.resource_mut::<time::Clock>().advance(paused);
-        let step_input = ecs_details::StepInput { tick, deadline };
+        let step_input = StepInput { tick };
         self.world.resource_mut::<CurrentStep>().0 = Some(step_input.clone());
 
         self.log_rerun_time();
@@ -380,6 +387,30 @@ impl Universe {
         }
     }
 
+    /// Execute computations that are not a strictly required part of [`Universe::step()`].
+    ///
+    /// `deadline` controls approximately how much time will be spent computing.
+    /// It should be set so as to avoid missing outside deadlines such as rendering the next
+    /// frame. Simulations not synchronized with real time may use [`time::Deadline::Whenever`].
+    pub fn compute_outside_step(&mut self, deadline: time::Deadline) -> ComputeInfo {
+        // If we would GC, then now’s a good time to do it; step() will also GC but we should
+        // take the load off it if we can.
+        //
+        // The GC is not bounded by the deadline, but if it takes a significant amount of time,
+        // we’re out of the intended usage space anyway.
+        gc::gc_if_requested(&mut self.world);
+
+        // TODO: We could run some block evaluations, but we would need to avoid applying them
+        // to avoid introducing simulation nondeterminism.
+
+        let light = self
+            .world
+            .run_system_cached_with(space::step::update_light_system, deadline)
+            .err_is_unreachable();
+
+        ComputeInfo { light }
+    }
+
     /// Returns the [`time::Clock`] that is used to advance time when [`step()`](Self::step)
     /// is called.
     pub fn clock(&self) -> time::Clock {
@@ -396,7 +427,8 @@ impl Universe {
     /// Inserts a new object without giving it a specific name, and returns
     /// a handle to it.
     ///
-    /// Anonymous members are subject to garbage collection on the next [`Universe::step()`];
+    /// Anonymous members are subject to garbage collection on the next [`Universe::step()`]
+    /// or [`Universe::compute_outside_step()`];
     /// the returned handle should be used or converted to a [`StrongHandle`] before then.
     //---
     // TODO: This should logically return `StrongHandle`, but that may be too disruptive.
@@ -859,7 +891,7 @@ impl fmt::Display for DeserializeHandlesError {
 
 // -------------------------------------------------------------------------------------------------
 
-/// Performance data returned by [`Universe::step`].
+/// Performance data returned by [`Universe::step()`].
 ///
 /// The exact contents of this structure
 /// are unstable; use only `Debug` formatting to examine its contents unless you have
@@ -904,4 +936,16 @@ impl Fmt<StatusText> for UniverseStepInfo {
         }
         Ok(())
     }
+}
+
+// -------------------------------------------------------------------------------------------------
+
+/// Performance data returned by [`Universe::compute_outside_step()`].
+///
+/// The exact contents of this structure
+/// are unstable; use only `Debug` formatting to examine its contents unless you have
+/// a specific need for one of the values.
+#[derive(Clone, Debug, Default, PartialEq, derive_more::AddAssign)]
+pub struct ComputeInfo {
+    pub(crate) light: LightUpdatesInfo,
 }

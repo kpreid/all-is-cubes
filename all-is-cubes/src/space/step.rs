@@ -29,7 +29,8 @@ use crate::space::{
 use crate::time::{self, TimeStats};
 use crate::transaction::{Merge as _, Transaction as _};
 use crate::universe::{
-    self, InfoCollector, QueryStateBundle as _, ReadTicket, SealedMember as _, UniverseId,
+    self, InfoCollector, OutsideStepInfoCollector, QueryStateBundle as _, ReadTicket,
+    SealedMember as _, UniverseId,
 };
 #[cfg(feature = "auto-threads")]
 use crate::util::ignore_poison;
@@ -43,12 +44,10 @@ pub(crate) struct SpaceUpdateSet;
 
 /// Install systems related to `Space`s.
 pub(crate) fn add_space_systems(world: &mut ecs::World) {
-    // TODO(ecs): space behavior stepping is currently hardcoded in `Universe::step()`, not here
-
     // Must be the same list of resources in `collect_space_step_info()`.
     InfoCollector::<TimeStats, palette::PaletteStatsTag>::register(world);
     InfoCollector::<TickActionsInfo>::register(world);
-    InfoCollector::<LightUpdatesInfo>::register(world);
+    OutsideStepInfoCollector::<LightUpdatesInfo>::register(world);
     InfoCollector::<behavior::BehaviorSetStepInfo, Space>::register(world);
 
     let mut schedules = world.resource_mut::<ecs::Schedules>();
@@ -65,17 +64,6 @@ pub(crate) fn add_space_systems(world: &mut ecs::World) {
         .in_set(SpaceUpdateSet),
     );
 
-    // Light updates should:
-    // * happen after changes to the world so the user sees the freshest light, and
-    // * still happen if time is paused,
-    // and putting them in `AfterStep` satisfies those requirements.
-    // (In the long run, we want to be doing light updates asynchronously in parallel with
-    // everything else, but that will require cleverer data management.)
-    schedules.add_systems(
-        time::schedule::AfterStep,
-        update_light_system.in_set(SpaceUpdateSet),
-    );
-
     palette::add_palette_systems(world);
 }
 
@@ -85,12 +73,12 @@ pub(crate) fn collect_space_step_info(
     // Each of these resources is added in `add_space_systems()`.
     mut evaluations: ecs::ResMut<InfoCollector<TimeStats, palette::PaletteStatsTag>>,
     mut cubes: ecs::ResMut<InfoCollector<TickActionsInfo>>,
-    mut light: ecs::ResMut<InfoCollector<LightUpdatesInfo>>,
+    mut light: ecs::ResMut<OutsideStepInfoCollector<LightUpdatesInfo>>,
     mut behaviors: ecs::ResMut<InfoCollector<behavior::BehaviorSetStepInfo, Space>>,
 ) -> SpaceStepInfo {
     let TickActionsInfo { count, time } = cubes.finish_collection();
     SpaceStepInfo {
-        spaces: 1, // blatant lie
+        spaces: 1, // TODO: blatant lie
         evaluations: evaluations.finish_collection(),
         cube_ticks: count,
         cube_time: time,
@@ -339,24 +327,24 @@ pub(crate) fn execute_tick_actions_system(
     Ok(())
 }
 
-fn update_light_system(
+pub(crate) fn update_light_system(
+    deadline: ecs::In<time::Deadline>,
     lex: rg::LogExecution,
-    current_step: ecs::Res<'_, universe::CurrentStep>,
-    info_collector: ecs::ResMut<InfoCollector<LightUpdatesInfo>>,
+    mut info_collector: ecs::ResMut<OutsideStepInfoCollector<LightUpdatesInfo>>,
     mut spaces_query: ecs::Query<(&Palette, &mut LightStorage, &mut Contents, &Notifiers)>,
-) -> ecs::Result {
+) -> LightUpdatesInfo {
     let _lex = lex.name("light", "-");
-    let step_input = current_step.get()?;
+    let available_time: Option<Duration> = deadline.remaining_since(Instant::now());
 
-    cfg_select! {
-        feature = "auto-threads" => {
-            // for access from par_iter
-            let info_collector = bevy_platform::sync::Mutex::new(info_collector);
+    let total_info = cfg_select! {
+        feature = "auto-threads" => {{
+            // mutex is for access from par_iter
+            let info_mutex = bevy_platform::sync::Mutex::new(LightUpdatesInfo::default());
 
             // Assume we can run in parallel, so the time per space is the full time.
             // TODO: But the light updates themselves are also parallelized, so we may have
             // contention that disagrees with such simple analyses. Fix that.
-            let duration = step_input.duration_for_space_light_updates(1);
+            let available_time_per_space = duration_for_space_light_updates(available_time, 1);
 
             spaces_query.par_iter_mut().for_each(
                 |(palette, mut light_storage, mut contents, notifiers)| {
@@ -365,16 +353,17 @@ fn update_light_system(
                     let info = light_storage.update_light_from_queue(
                         uc,
                         &mut change_buffer,
-                        duration,
+                        available_time_per_space,
                     );
 
                     // ignore_poison is valid because we are appending only
-                    ignore_poison(info_collector.lock()).record(info);
+                    *ignore_poison(info_mutex.lock()) += info;
                 },
             );
-        }
-        _ => {
-            let mut info_collector = info_collector;
+            ignore_poison(info_mutex.into_inner())
+        }}
+        _ => {{
+            let mut total_info = LightUpdatesInfo::default();
 
             // Because execution is single-threaded, we need to partition the available time among
             // the spaces that need it. In order to do so, find which ones have anything in their
@@ -385,27 +374,32 @@ fn update_light_system(
                 .iter()
                 .filter(|(_, light_storage, _, _)| !light_storage.light_update_queue.is_empty())
                 .count();
-            let duration = step_input.duration_for_space_light_updates(spaces_needing_light_updates);
+            let available_time_per_space =
+                duration_for_space_light_updates(available_time, spaces_needing_light_updates);
 
             spaces_query.iter_mut().for_each(
                 |(palette, mut light_storage, mut contents, notifiers)| {
                     let (uc, mut change_buffer) =
                         Space::borrow_light_update_context_ecs(palette, &mut contents, notifiers);
-                    let info = light_storage.update_light_from_queue(
+                    total_info += light_storage.update_light_from_queue(
                         uc,
                         &mut change_buffer,
-                        duration,
+                        available_time_per_space,
                     );
-
-                    info_collector.record(info);
                 },
             );
 
             // log::trace!("light duration requested {duration:?} actual time {:?}", t1 - t0);
-        }
-    }
+            total_info
+        }}
+    };
 
-    Ok(())
+    // Note that this system does not run in the `Step` schedule, so this info will accumulate
+    // and not be collected until a step does occur. That’s on purpose, so that each
+    // `UniverseStepInfo` includes all the light updates done outside it.
+    info_collector.record(total_info);
+
+    total_info
 }
 
 pub(crate) fn step_behaviors_system(
@@ -466,4 +460,14 @@ pub(crate) fn execute_behavior_transactions_system(
             log::info!("Transaction failure: {e}");
         }
     }
+}
+
+/// Decides how much time to spend on light updates.
+///
+/// Accepts and returns [`None`] if time is unlimited.
+fn duration_for_space_light_updates(
+    available: Option<Duration>,
+    divisor: usize,
+) -> Option<Duration> {
+    available.map(|available| available.div_f32(divisor.max(1) as f32))
 }

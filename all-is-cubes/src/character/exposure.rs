@@ -218,7 +218,7 @@ mod tests {
                     exp = exposure.exposure(),
                 );
             }
-            universe.step(false, time::Deadline::Whenever);
+            universe.step(false);
         }
 
         // Done running; examine results.

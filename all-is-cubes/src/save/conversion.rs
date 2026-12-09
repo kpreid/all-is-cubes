@@ -1100,7 +1100,6 @@ mod universe {
     use super::*;
     use crate::block::BlockDef;
     use crate::save::schema::MemberEntrySer;
-    use crate::time;
     use crate::universe::{
         self, AnyHandle, Handle, HandleSet, Name, PartialUniverse, Universe, tl,
     };
@@ -1218,7 +1217,7 @@ mod universe {
             // Perform a paused step to let things do re-initialization,
             // such as `Space` block evaluation, without actually causing any in-game time
             // to pass.
-            universe.step(true, time::Deadline::Asap);
+            universe.step(true);
 
             Ok(universe)
         }

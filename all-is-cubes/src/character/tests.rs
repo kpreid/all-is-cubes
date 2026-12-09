@@ -132,7 +132,7 @@ fn view_transform_and_eye_displacement() {
         "view translation initial state",
     );
 
-    universe.step(false, time::Deadline::Whenever);
+    universe.step(false);
 
     let new_body_position = character_handle.read(universe.read_ticket()).unwrap().body.position();
     let new_eye_position = Character::view(
@@ -293,7 +293,7 @@ fn jumping() {
         0.,
     ));
     let character = universe.insert("character".into(), character).unwrap();
-    universe.step(false, time::Deadline::Whenever); // initial settling
+    universe.step(false); // initial settling
 
     // check initial state
     {
@@ -313,7 +313,7 @@ fn jumping() {
         })
         .unwrap();
 
-    universe.step(false, time::Deadline::Whenever);
+    universe.step(false);
 
     // check state after initial jump
     let first_step_velocity;
@@ -333,7 +333,7 @@ fn jumping() {
         })
         .unwrap();
 
-    universe.step(false, time::Deadline::Whenever);
+    universe.step(false);
 
     {
         let read = character.read(universe.read_ticket()).unwrap();

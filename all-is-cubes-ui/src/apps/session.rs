@@ -430,21 +430,27 @@ impl Session {
                 // TODO: switch from FrameClock tick to asking the universe for its tick
                 self.input_processor.step(game_tick);
 
+                let mut info = shuttle.game_universe.step(paused);
+                if let Some(ui) = &mut shuttle.ui {
+                    info += ui.step(ui_tick, shuttle.game_universe.read_ticket());
+                }
+
                 // TODO(time-budget): better timing policy that explicitly trades off with time spent
                 // on rendering, event handling, etc.
                 // (That policy should probably live in `frame_clock`.)
                 // TODO(time-budget): give UI a time that reflects how much time it needs, rather
                 // than arbitrarily partitioning the delta_t
-                let step_start_time = time::Instant::now();
+                let compute_start_time = time::Instant::now();
                 let dt = game_tick.delta_t_duration();
                 let deadlines = Layers {
-                    world: time::Deadline::At(step_start_time + dt / 2),
-                    ui: time::Deadline::At(step_start_time + dt / 2 + dt / 4),
+                    world: time::Deadline::At(compute_start_time + dt / 2),
+                    ui: time::Deadline::At(compute_start_time + dt / 2 + dt / 4),
                 };
 
-                let mut info = shuttle.game_universe.step(paused, deadlines.world);
+                // TODO: set up to split this across threads
+                shuttle.game_universe.compute_outside_step(deadlines.world);
                 if let Some(ui) = &mut shuttle.ui {
-                    info += ui.step(ui_tick, deadlines.ui, shuttle.game_universe.read_ticket());
+                    ui.compute_outside_step(deadlines.ui);
                 }
 
                 if LOG_FIRST_FRAMES && self.tick_counter_for_logging <= 10 {

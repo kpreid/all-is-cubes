@@ -317,7 +317,8 @@ fn multi_compare_widget(
             read_ticket,
             &space_handle.read(read_ticket).unwrap(),
         );
-        context.universe_mut().step(false, time::Deadline::Whenever);
+        context.universe_mut().step(false);
+        context.universe_mut().compute_outside_step(time::Deadline::Whenever);
         context.compare_image(
             0,
             render_orthographic(context.universe().read_ticket(), &space_handle),

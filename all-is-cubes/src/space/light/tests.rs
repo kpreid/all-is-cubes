@@ -109,12 +109,8 @@ fn out_of_bounds_light_is_sky(
     }
 }
 
-#[macro_rules_attribute::apply(crate::util::cartesian_product_test)]
-fn step(
-    #[case(unpaused = false)]
-    #[case(paused = true)]
-    paused: bool,
-) {
+#[test]
+fn updates_from_queue() {
     let mut universe = Universe::new();
     let color = Rgb::new(1.0, 0.0, 0.0);
     let space = universe
@@ -142,9 +138,9 @@ fn step(
         assert_eq!(space.get_light([2, 0, 0]), PackedLight::NO_RAYS);
     }
 
-    let info = universe.step(paused, time::Deadline::Whenever);
+    let info = universe.compute_outside_step(time::Deadline::Whenever);
     assert_eq!(
-        info.space_step.light,
+        info.light,
         LightUpdatesInfo {
             total_spaces: 1,
             active_spaces: 1,
@@ -359,7 +355,7 @@ fn update_with_or_without_light_disabled(
     space.light.light_needs_update(Cube::new(0, 0, 0), Priority::UNINIT);
     universe.insert("space".into(), space).unwrap();
     assert_eq!(
-        universe.step(false, time::Deadline::Whenever).space_step.light,
+        universe.compute_outside_step(time::Deadline::Whenever).light,
         LightUpdatesInfo {
             total_spaces: 1,
             active_spaces: enabled.into(),

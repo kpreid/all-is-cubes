@@ -7,6 +7,7 @@
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use core::marker::PhantomData;
+use core::mem;
 use core::ops;
 
 use bevy_ecs::prelude as ecs;
@@ -238,28 +239,6 @@ pub(crate) fn step_is_not_paused(current_step: ecs::Res<'_, CurrentStep>) -> boo
 pub(crate) struct StepInput {
     /// The current tick, which describes what span of time is passing.
     pub tick: time::Tick,
-    /// Deadline for computing the entire step.
-    pub deadline: time::Deadline,
-}
-
-impl StepInput {
-    /// Decides how much time to spend on light updates, assuming they will start now.
-    ///
-    /// Returns [`None`] if time is unlimited.
-    pub(crate) fn duration_for_space_light_updates(
-        &self,
-        divisor: usize,
-    ) -> Option<time::Duration> {
-        self.deadline
-            .remaining_since(time::Instant::now())
-            .map(|remaining: time::Duration| {
-                // TODO: margin of 5 ms for "everything that is not light" is an arbitrary figure.
-                let remaining_with_margin =
-                    remaining.checked_sub(time::Duration::from_millis(2)).unwrap_or(remaining);
-
-                remaining_with_margin.div_f32(divisor.max(1) as f32)
-            })
-    }
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -277,6 +256,19 @@ impl StepInput {
 #[derive(Clone, Copy, Debug, ecs::Resource)]
 pub(crate) struct InfoCollector<Val, Tag: ?Sized = ()> {
     value: Option<Val>,
+    _phantom: PhantomData<fn(Tag) -> Tag>, // invariant but not owning
+}
+
+/// Resource used for gathering and summing `Info` structs (counters, timings, averages)
+/// outside of universe stepping.
+///
+/// This is similar to [`InfoCollector`] but is used collect information from the inverse
+/// period: only when the step is not happening.
+/// (Unlike [`InfoCollector`], it does not check for times it should not be called.)
+/// In practice, this is information from when [`Universe::compute_outside_step()`] is running.
+#[derive(Clone, Copy, Debug, ecs::Resource)]
+pub(crate) struct OutsideStepInfoCollector<Val, Tag: ?Sized = ()> {
+    value: Val,
     _phantom: PhantomData<fn(Tag) -> Tag>, // invariant but not owning
 }
 
@@ -311,6 +303,28 @@ where
         self.value
             .take()
             .expect("cannot call InfoCollector::take() while not in a step")
+    }
+}
+
+impl<Val, Tag> OutsideStepInfoCollector<Val, Tag>
+where
+    Val: Default + ops::AddAssign + Send + Sync + 'static,
+    Tag: ?Sized + 'static,
+{
+    /// Add the resource and necessary systems.
+    pub(crate) fn register(world: &mut ecs::World) {
+        world.insert_resource(Self {
+            value: Val::default(),
+            _phantom: PhantomData,
+        });
+    }
+
+    pub fn record(&mut self, addition: Val) {
+        self.value += addition;
+    }
+
+    pub fn finish_collection(&mut self) -> Val {
+        mem::take(&mut self.value)
     }
 }
 

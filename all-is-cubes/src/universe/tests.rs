@@ -393,9 +393,9 @@ fn delete_wrong_universe_fails() {
 fn step_time() {
     let mut u = Universe::new();
     assert_eq!(u.session_step_time, 0);
-    u.step(false, time::Deadline::Whenever);
+    u.step(false);
     assert_eq!(u.session_step_time, 1);
-    u.step(true, time::Deadline::Whenever);
+    u.step(true);
     assert_eq!(u.session_step_time, 1);
 }
 
@@ -405,14 +405,14 @@ fn set_clock() {
     let default_schedule = time::TickSchedule::per_second(60);
 
     assert_eq!(u.clock(), time::Clock::new(default_schedule, 0));
-    u.step(false, time::Deadline::Whenever);
+    u.step(false);
     assert_eq!(u.clock(), time::Clock::new(default_schedule, 1));
 
     let new_schedule = time::TickSchedule::per_second(30);
     u.set_clock(time::Clock::new(new_schedule, 7));
     assert_eq!(u.clock(), time::Clock::new(new_schedule, 7));
 
-    u.step(false, time::Deadline::Whenever);
+    u.step(false);
     assert_eq!(u.clock(), time::Clock::new(new_schedule, 8));
 }
 
@@ -432,7 +432,7 @@ fn gc_implicit() {
     // keeping this handle does *not* count for GC
     let _anon = u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
     assert_eq!(1, u.iter_by_type::<BlockDef>().count());
-    u.step(false, time::Deadline::Whenever);
+    u.step(false);
     assert_eq!(0, u.iter_by_type::<BlockDef>().count());
 }
 

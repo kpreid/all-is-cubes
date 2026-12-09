@@ -15,8 +15,7 @@ use all_is_cubes::space::Space;
 use all_is_cubes::time;
 use all_is_cubes::transaction::{self, Transaction};
 use all_is_cubes::universe::{
-    EphemeralOpaque, Handle, ReadTicket, StrongHandle, Universe, UniverseStepInfo,
-    UniverseTransaction,
+    self, EphemeralOpaque, Handle, ReadTicket, StrongHandle, Universe, UniverseTransaction,
 };
 use all_is_cubes_render::camera::{FogOption, GraphicsOptions, UiViewState, Viewport};
 
@@ -354,11 +353,14 @@ impl Vui {
     pub fn step(
         &mut self,
         tick: time::Tick,
-        deadline: time::Deadline,
         world_read_ticket: ReadTicket<'_>,
-    ) -> UniverseStepInfo {
+    ) -> universe::UniverseStepInfo {
         self.step_pre_sync(world_read_ticket);
-        self.universe.step(tick.paused(), deadline)
+        self.universe.step(tick.paused())
+    }
+
+    pub fn compute_outside_step(&mut self, deadline: time::Deadline) -> universe::ComputeInfo {
+        self.universe.compute_outside_step(deadline)
     }
 
     /// Update the UI from its data sources

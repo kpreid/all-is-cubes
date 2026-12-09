@@ -35,12 +35,12 @@ async fn renderer_test() {
         .await
         .unwrap();
 
-    // Step the universe, letting it update light and such.
+    // Step the universe, and let it update light and such.
     // This is not strictly related to rendering but it gives us some more test coverage cheaply.
-    universe.step(
-        false,
-        all_is_cubes::time::Deadline::At(Instant::now() + Duration::from_millis(100)),
-    );
+    universe.step(false);
+    universe.compute_outside_step(all_is_cubes::time::Deadline::At(
+        Instant::now() + Duration::from_millis(100),
+    ));
 
     let cameras = StandardCameras::from_constant_for_test(
         GraphicsOptions::UNALTERED_COLORS,

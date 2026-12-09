@@ -994,7 +994,7 @@ mod tests {
             // Step, but only between iterations, not before the first.
             if i != 0 {
                 println!("step #{i}/{}", expected_frames.len() - 1);
-                universe.step(false, time::Deadline::Whenever);
+                universe.step(false);
             }
 
             // Check current block value
@@ -1061,7 +1061,7 @@ mod tests {
     #[test]
     fn animation_initial_phase_not_zero() {
         let mut universe = animation_test_universe();
-        universe.step(false, time::Deadline::Whenever); // phase now 1
+        universe.step(false); // phase now 1
 
         let [frame_a, frame_b] = make_some_blocks();
         let block_def_handle = universe

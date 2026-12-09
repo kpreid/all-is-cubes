@@ -23,9 +23,9 @@ fuzz_target!(|input: ArbitraryWithUniverse<StrongHandle<Space>>| {
 
     for _ in 1..100 {
         // TODO: give arbitrary "user" inputs to the character and other universe manipulations
-        universe.step(
-            false,
-            time::Deadline::At(Instant::now() + Duration::from_millis(1)),
-        );
+        universe.step(false);
+        universe.compute_outside_step(time::Deadline::At(
+            Instant::now() + Duration::from_millis(1),
+        ));
     }
 });

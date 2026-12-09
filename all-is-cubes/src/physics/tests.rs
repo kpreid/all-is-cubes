@@ -54,7 +54,7 @@ impl BodyTester {
     }
 
     pub fn step(&mut self) -> (ContactSet, BodyStepDetails) {
-        self.universe.step(false, time::Deadline::Whenever);
+        self.universe.step(false);
 
         let outputs = self
             .universe
@@ -134,7 +134,7 @@ fn paused_does_not_move() {
         time::TickSchedule::per_second(4),
     );
 
-    tester.universe.step(true, time::Deadline::Whenever);
+    tester.universe.step(true);
 
     assert_eq!(tester.body().position(), test_body().position());
 }

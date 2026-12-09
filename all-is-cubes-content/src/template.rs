@@ -621,7 +621,6 @@ async fn arbitrary_space(
 mod tests {
     use super::*;
     use all_is_cubes::block;
-    use all_is_cubes::time;
     use all_is_cubes::util::yield_progress_for_testing;
     use futures_core::future::BoxFuture;
 
@@ -669,7 +668,7 @@ mod tests {
                     assert_eq!(space.bounds().size(), sizing.default_size);
                 }
             }
-            u.step(false, time::Deadline::Asap);
+            u.step(false);
 
             check_block_spaces(&u);
         }

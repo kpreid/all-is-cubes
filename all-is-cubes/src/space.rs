@@ -1144,6 +1144,9 @@ pub struct SpaceStepInfo {
     behaviors: BehaviorSetStepInfo,
 
     /// Performance data about light updates within the space.
+    ///
+    /// Note that this field includes updates which were performed between this step and the
+    /// previous step using [`Universe::compute_outside_step()`].
     pub light: LightUpdatesInfo,
 }
 impl ops::AddAssign<SpaceStepInfo> for SpaceStepInfo {

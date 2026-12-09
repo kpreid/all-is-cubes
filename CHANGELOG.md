@@ -40,6 +40,7 @@
     * `time::Tick::{delta_t_f64, delta_t_ps64}()`, convenience for common conversions.
     * `universe::Type`, for working with the closed set of types universe members can have.
     * `universe::TypeError`
+    * `universe::Universe::compute_outside_step()`
 
 * `all-is-cubes-mesh` library:
     * `Analysis`, `AnalysisVertex`, and `planar`, now public for special non-triangle-mesh applications.
@@ -83,6 +84,8 @@
     * `math::Aab::expand()` now takes `PositiveSign<f64>` instead of `f64` and cannot be used to shrink the box.
       Use `Aab::expand_or_shrink()` instead.
     * `universe::Universe` no longer implements `Default` and `Deserialize`; instead, `Box<Universe>` does.
+    * `universe::Universe::step()` is no longer responsible for light calculations and no longer takes a `Deadline` parameter.
+      Callers should be updated to call `Universe::compute_outside_step()` in addition to `step()`, but may do so at a different time of their choice.
     * Universe members `TagDef` and `SoundDef` now use a shared generic transaction type `transaction::ValueTransaction`, replacing `tag::DefTransaction` and `sound::DefTransaction`.
 
     * Renamed `block::BlockCollision` to `block::Collision`.

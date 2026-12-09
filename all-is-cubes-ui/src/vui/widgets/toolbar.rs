@@ -382,7 +382,6 @@ mod tests {
     use all_is_cubes::math::Face;
     use all_is_cubes::space;
     use all_is_cubes::space::Space;
-    use all_is_cubes::time;
     use all_is_cubes::universe::{StrongHandle, Universe, UniverseTransaction};
     use all_is_cubes::util::yield_progress_for_testing;
     use std::vec;
@@ -441,6 +440,6 @@ mod tests {
             universe.read_ticket(),
             &space_handle.read(universe.read_ticket()).unwrap(),
         );
-        universe.step(false, time::Deadline::Whenever);
+        universe.step(false);
     }
 }

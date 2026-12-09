@@ -4,7 +4,6 @@ use all_is_cubes::character::Character;
 use all_is_cubes::euclid::Vector3D;
 use all_is_cubes::math::{self, FreeCoordinate, NotNan, ps64};
 use all_is_cubes::space::Space;
-use all_is_cubes::time;
 use all_is_cubes::universe::{ArbitraryWithUniverse, StrongHandle, Universe};
 
 use libfuzzer_sys::fuzz_target;
@@ -56,7 +55,7 @@ fuzz_target!(|input: (
         }
 
         // dbg!((i, character.body.position));
-        universe.step(false, time::Deadline::Whenever);
+        universe.step(false);
         let body_info = character
             .read(universe.read_ticket())
             .unwrap()

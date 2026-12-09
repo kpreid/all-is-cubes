@@ -1013,8 +1013,8 @@ mod tests {
         });
         let character = u.insert("character".into(), character).unwrap();
 
-        u.step(false, time::Deadline::Whenever);
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
+        u.step(false);
 
         let character = character.read(u.read_ticket()).unwrap();
         assert_eq!(
@@ -1051,7 +1051,7 @@ mod tests {
                 .count(),
             1
         );
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
         assert_eq!(
             character
                 .read(u.read_ticket())
@@ -1130,16 +1130,16 @@ mod tests {
         assert_eq!(mpsc::TryRecvError::Empty, rx.try_recv().unwrap_err());
 
         // First step
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
         let waker: Waker = rx.try_recv().unwrap();
 
         // Second step — should *not* step the behavior because it didn't wake.
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
         assert_eq!(mpsc::TryRecvError::Empty, rx.try_recv().unwrap_err());
 
         // Wake and step again
         waker.wake();
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
         rx.try_recv().unwrap();
     }
 

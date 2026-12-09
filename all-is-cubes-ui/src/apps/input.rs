@@ -552,7 +552,6 @@ mod tests {
     use super::*;
     use all_is_cubes::euclid::vec3;
     use all_is_cubes::space::Space;
-    use all_is_cubes::time;
     use all_is_cubes::universe::{Handle, ReadTicket};
 
     fn apply_input_helper(
@@ -645,7 +644,7 @@ mod tests {
 
         // But when paused, the UI enters the pause menu and, as a consequence, cancels mouselook.
         paused.set(true);
-        ui.step(Tick::arbitrary(), time::Deadline::Asap, ReadTicket::stub());
+        ui.step(Tick::arbitrary(), ReadTicket::stub());
         input
             .apply_input(
                 InputTargets {
@@ -673,7 +672,7 @@ mod tests {
         input.key_down(Key::Character('5'));
         input.key_up(Key::Character('5'));
         apply_input_helper(&mut input, u, &character);
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
         assert_eq!(
             character.read(u.read_ticket()).unwrap().selected_slots()[1],
             4
@@ -683,7 +682,7 @@ mod tests {
         input.key_down(Key::Character('0'));
         input.key_up(Key::Character('0'));
         apply_input_helper(&mut input, u, &character);
-        u.step(false, time::Deadline::Whenever);
+        u.step(false);
         assert_eq!(
             character.read(u.read_ticket()).unwrap().selected_slots()[1],
             9
