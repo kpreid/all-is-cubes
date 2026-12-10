@@ -315,7 +315,7 @@ impl SpaceRenderer {
         queue: &wgpu::Queue,
         pipelines: &Pipelines,
         camera: &Camera,
-        mut bwp: BeltWritingParts<'_>,
+        #[allow(clippy::needless_pass_by_value)] bwp: BeltWritingParts<'_>,
     ) -> Result<SpaceUpdateInfo, RenderError> {
         let start_time = time::Instant::now();
 
@@ -361,14 +361,15 @@ impl SpaceRenderer {
 
         // Update chunks.
         let chunk_update_info = {
-            let bwp_mutex = Mutex::new(Msw::new(bwp.reborrow()));
+            let bwp_mutex = Mutex::new(Msw::<BeltWritingParts<'_>>::new(bwp));
             csm.update(
                 read_ticket,
                 camera,
                 deadline, // TODO: decrease deadline by some guess at texture writing time
                 |u| {
                     #[expect(clippy::shadow_unrelated)]
-                    let bwp = &mut *bwp_mutex.lock().err_is_unreachable();
+                    let bwp = &mut bwp_mutex.lock().err_is_unreachable();
+                    let bwp = bwp.reborrow(); // needed to get it out of the MutexGuard and Msw
                     if let Some(index_range) = u.indices_only {
                         if let Some(index_buf) =
                             u.render_data.as_ref().and_then(|b| b.index_buf.get())
@@ -385,7 +386,7 @@ impl SpaceRenderer {
                             );
                         }
                     } else {
-                        update_chunk_buffers(bwp.reborrow(), u, &self.space_label);
+                        update_chunk_buffers(bwp, u, &self.space_label);
                     }
                 },
             )
@@ -467,7 +468,7 @@ impl SpaceRenderer {
     /// Does not access the [`Space`] contents at all.
     pub fn draw<'rpass>(
         &'rpass self,
-        mut bwp: BeltWritingParts<'_>,
+        #[allow(clippy::needless_pass_by_value)] bwp: BeltWritingParts<'_>,
         render_pass: &mut wgpu::RenderPass<'rpass>,
         pipelines: &'rpass Pipelines,
         camera: &Camera,
@@ -494,7 +495,7 @@ impl SpaceRenderer {
             };
         };
 
-        self.write_camera_only(bwp.reborrow(), camera);
+        self.write_camera_only(bwp, camera);
 
         // If we have a instance buffer (which will have been previously allocated with sufficient
         // size), prepare to write to it via the staging belt.
@@ -975,7 +976,7 @@ fn set_buffers<'a>(render_pass: &mut wgpu::RenderPass<'a>, buffers: &'a ChunkBuf
     reason = "https://github.com/rust-lang/rust-clippy/issues/12525"
 )]
 fn update_chunk_buffers(
-    mut bwp: BeltWritingParts<'_>,
+    bwp: BeltWritingParts<'_>,
     update: RenderDataUpdate<'_, WgpuMt>,
     space_label: &str,
 ) {
@@ -999,13 +1000,13 @@ fn update_chunk_buffers(
     } = &mut **update.render_data.get_or_insert_with(|| Msw::new(ChunkBuffers::default()));
 
     [*vertices_pos_addr, *vertices_color_addr] = vertex_buf.write_with_resizing(
-        bwp.reborrow(),
+        bwp,
         &|| format!("{space_label} vertex {mesh_id:?}"),
         wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         [position_data, color_data],
     );
     index_buf.write_with_resizing(
-        bwp.reborrow(),
+        bwp,
         &|| format!("{space_label} index {mesh_id:?}"),
         wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
         [new_indices.as_bytes()],

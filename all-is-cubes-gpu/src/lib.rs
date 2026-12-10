@@ -1,4 +1,5 @@
 #![feature(doc_cfg)]
+#![feature(reborrow)]
 
 //! Algorithms for rendering [All is Cubes] content using a GPU, via
 //! the [`wgpu`] graphics library.

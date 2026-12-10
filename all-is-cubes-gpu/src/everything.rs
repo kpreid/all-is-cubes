@@ -409,7 +409,7 @@ impl EverythingRenderer {
                 label: Some("EverythingRenderer::update() staging belt encoder"),
             });
 
-        let mut bwp = BeltWritingParts {
+        let bwp = BeltWritingParts {
             device: &self.device,
             belt: &mut self.staging_belt,
             encoder: &mut belt_encoder,
@@ -434,7 +434,7 @@ impl EverythingRenderer {
                     queue,
                     &self.pipelines,
                     &self.cameras.cameras().world,
-                    bwp.reborrow(),
+                    bwp,
                 )?,
                 ui: self.space_renderers.ui.update(
                     ui_deadline,
@@ -443,7 +443,7 @@ impl EverythingRenderer {
                     queue,
                     &self.pipelines,
                     &self.cameras.cameras().ui,
-                    bwp.reborrow(),
+                    bwp,
                 )?,
             }
         };
@@ -492,7 +492,7 @@ impl EverythingRenderer {
             v.extend(self.space_renderers.world.particle_lines());
 
             self.lines_buffer.write_with_resizing(
-                bwp.reborrow(),
+                bwp,
                 &|| "EverythingRenderer::lines_buffer".into(),
                 wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 [bytemuck::must_cast_slice::<[WgpuLinesVertex; 2], u8>(&v)],
@@ -582,7 +582,7 @@ impl EverythingRenderer {
                 label: Some("EverythingRenderer::draw_frame_linear().belt_encoder"),
             });
 
-        let mut bwp = BeltWritingParts {
+        let bwp = BeltWritingParts {
             device: &self.device,
             belt: &mut self.staging_belt,
             encoder: &mut belt_encoder,
@@ -629,7 +629,7 @@ impl EverythingRenderer {
                 // Update camera buffer since space_renderers.world.draw() won't be doing that,
                 // but the lines pass wants to have it available.
                 let world_camera = &self.cameras.cameras().world;
-                self.space_renderers.world.write_camera_only(bwp.reborrow(), world_camera);
+                self.space_renderers.world.write_camera_only(bwp, world_camera);
 
                 // Draw the raytracing results
                 let flaws = self.rt.draw(&self.pipelines, &mut world_render_pass);
@@ -642,7 +642,7 @@ impl EverythingRenderer {
             } else {
                 // Not raytracing, so render the meshes
                 let info = self.space_renderers.world.draw(
-                    bwp.reborrow(),
+                    bwp,
                     &mut world_render_pass,
                     &self.pipelines,
                     &self.cameras.cameras().world,
@@ -700,7 +700,7 @@ impl EverythingRenderer {
         let lines_to_ui_time = time::Instant::now();
         let ui_draw_info = if !is_raytracing {
             self.space_renderers.ui.draw(
-                bwp.reborrow(),
+                bwp,
                 &mut ui_render_pass,
                 &self.pipelines,
                 &self.cameras.cameras().ui,
