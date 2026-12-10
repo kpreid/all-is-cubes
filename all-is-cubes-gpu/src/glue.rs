@@ -138,7 +138,7 @@ pub fn extent_to_size3d(size: wgpu::Extent3d) -> GridSize {
 /// If the length of `source` is not a multiple of 4 and `byte_range` is less than 4 bytes away
 /// from the end of `source`, zeroes may be written past the end of `byte_range`.
 pub fn write_part_of_slice_to_part_of_buffer(
-    bwp: &mut BeltWritingParts<'_>,
+    bwp: BeltWritingParts<'_>,
     source: &[u8],
     destination: &wgpu::Buffer,
     byte_range: Range<usize>,
@@ -161,7 +161,7 @@ pub fn write_part_of_slice_to_part_of_buffer(
     debug_assert!(mapping_range.end >= byte_range.end);
     debug_assert!(range_len(mapping_range).is_multiple_of(ALIGN));
 
-    let mut staging = bwp.reborrow().write_buffer(
+    let mut staging = bwp.write_buffer(
         destination,
         mapping_range.start as u64,
         wgpu::BufferSize::new(range_len(mapping_range) as u64).none_is_unreachable(),
@@ -178,6 +178,7 @@ pub fn write_part_of_slice_to_part_of_buffer(
 // -------------------------------------------------------------------------------------------------
 
 /// The ingredients to make use of a [`wgpu::util::StagingBelt`].
+#[derive(core::marker::Reborrow)]
 pub(crate) struct BeltWritingParts<'a> {
     /// This used to be necessary to use a [`StagingBelt`], but is no longer.
     /// We keep it around anyway to help with [`ResizingBuffer`] too.
@@ -189,6 +190,8 @@ pub(crate) struct BeltWritingParts<'a> {
 impl BeltWritingParts<'_> {
     /// Borrow `self` to produce another `BeltWritingParts` that can be consumed (moved)
     /// without losing this one.
+    ///
+    /// This should no longer be necessary in *most* cases due to `core::marker::Reborrow`.
     pub fn reborrow(&mut self) -> BeltWritingParts<'_> {
         BeltWritingParts {
             device: self.device,
@@ -232,7 +235,7 @@ impl ResizingBuffer {
     /// * `contents[0]` is always positioned at address 0.
     pub(crate) fn write_with_resizing<const N: usize>(
         &mut self,
-        mut bwp: BeltWritingParts<'_>,
+        #[allow(clippy::needless_pass_by_value)] bwp: BeltWritingParts<'_>,
         label: &dyn Fn() -> String,
         usage: wgpu::BufferUsages,
         contents: [&[u8]; N],
@@ -249,7 +252,7 @@ impl ResizingBuffer {
                     u64::try_from(data.len().next_multiple_of(Self::BUFFER_AND_MAPPING_SIZE_MULT))
                         .err_is_unreachable(),
                 ) {
-                    bwp.reborrow()
+                    core::convert::identity::<BeltWritingParts<'_>>(bwp)
                         .write_buffer(buffer, address, data_size)
                         .slice(..data.len()) // trim off the padding
                         .copy_from_slice(data);
@@ -516,17 +519,12 @@ mod tests {
             // Ask for the data to be written.
             let mut encoder =
                 device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            let mut bwp = BeltWritingParts {
+            let bwp = BeltWritingParts {
                 device: &device,
                 belt: &mut belt,
                 encoder: &mut encoder,
             };
-            write_part_of_slice_to_part_of_buffer(
-                &mut bwp,
-                &source_data,
-                &destination_buffer,
-                range,
-            );
+            write_part_of_slice_to_part_of_buffer(bwp, &source_data, &destination_buffer, range);
             belt.finish();
             queue.submit([encoder.finish()]);
             belt.recall();
