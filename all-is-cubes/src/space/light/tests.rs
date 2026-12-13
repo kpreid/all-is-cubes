@@ -326,35 +326,47 @@ fn reflectance_is_clamped() {
     assert!(light.red() <= sky_color.red());
 }
 
-/// Helper to construct a space with `LightPhysics` set to None
-fn space_with_disabled_light() -> Space {
-    let mut space = Space::empty_positive(1, 1, 1);
-    space.set_physics(SpacePhysics {
-        light: LightPhysics::None,
-        ..SpacePhysics::default()
-    });
-    space
+/// Helper to construct a space with `LightPhysics` set
+fn space_with_light_physics(light: LightPhysics) -> Space {
+    Space::builder(GridAab::from_lower_size([0, 0, 0], [1, 1, 1]))
+        .physics(SpacePhysics {
+            light,
+            ..SpacePhysics::default()
+        })
+        .build()
 }
 
 #[test]
 fn disabled_light_returns_one_always() {
     assert_eq!(
-        space_with_disabled_light().get_light([0, 0, 0]),
+        space_with_light_physics(LightPhysics::None).get_light([0, 0, 0]),
         PackedLight::ONE
     );
 }
 
-#[test]
-fn disabled_light_does_not_update() {
+#[macro_rules_attribute::apply(crate::util::cartesian_product_test)]
+fn update_with_or_without_light_disabled(
+    #[case(enabled = true)]
+    #[case(disabled = false)]
+    enabled: bool,
+) {
     let mut universe = Universe::new();
-    let mut space = space_with_disabled_light();
+    let mut space = space_with_light_physics(if enabled {
+        LightPhysics::default()
+    } else {
+        LightPhysics::None
+    });
     space.light.light_needs_update(Cube::new(0, 0, 0), Priority::UNINIT);
-    universe.insert_anonymous(space);
+    universe.insert("space".into(), space).unwrap();
     assert_eq!(
         universe.step(false, time::Deadline::Whenever).space_step.light,
-        LightUpdatesInfo::default()
+        LightUpdatesInfo {
+            total_spaces: 1,
+            active_spaces: enabled.into(),
+            update_count: enabled.into(),
+            ..LightUpdatesInfo::default()
+        }
     );
-    // TODO: this test could really easily fail to report anything meaningful; also test non-disabled light.
 }
 
 // TODO: test sky light propagation onto blocks after quiescing
