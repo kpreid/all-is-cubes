@@ -36,7 +36,7 @@ pub(crate) use members::*;
     clippy::module_name_repetitions,
     reason = "TODO: rename UniverseMember to Member or something"
 )]
-pub use members::{AnyHandle, Type, UniverseMember};
+pub use members::{AnyHandle, AnyStrongHandle, Type, UniverseMember};
 
 mod builtin;
 pub use builtin::{Builtin, UnknownBuiltin};

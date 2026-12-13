@@ -38,6 +38,7 @@
     * `time::Clock::phase()`, returns the clock’s phase, which was previously only obtainable through `Tick`.
     * `time::RenderOffset`
     * `time::Tick::{delta_t_f64, delta_t_ps64}()`, convenience for common conversions.
+    * `universe::AnyStrongHandle`
     * `universe::Type`, for working with the closed set of types universe members can have.
     * `universe::TypeError`
     * `universe::Universe::compute_outside_step()`

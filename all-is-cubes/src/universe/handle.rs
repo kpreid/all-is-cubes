@@ -18,9 +18,9 @@ use bevy_ecs::prelude as ecs;
 use bevy_platform::sync::{Mutex, MutexGuard, OnceLock};
 
 use crate::universe::{
-    self, AnyHandle, Builtin, InsertError, InsertErrorKind, MemberBoilerplate, Membership, Name,
-    ReadTicket, ReadTicketError, SealedMember, Type, Universe, UniverseId, UniverseMember,
-    VisitHandles, id::OnceUniverseId,
+    self, AnyHandle, AnyStrongHandle, Builtin, InsertError, InsertErrorKind, MemberBoilerplate,
+    Membership, Name, ReadTicket, ReadTicketError, SealedMember, Type, Universe, UniverseId,
+    UniverseMember, VisitHandles, id::OnceUniverseId,
 };
 
 #[cfg(doc)]
@@ -1131,7 +1131,7 @@ pub enum GoneReason {
 /// garbage collection. Accordingly, it does not implement [`VisitHandles`].
 #[derive(Debug)]
 #[must_use = "a StrongHandle is not useful if immediately dropped"]
-pub struct StrongHandle<T: UniverseMember>(Handle<T>);
+pub struct StrongHandle<T: 'static>(Handle<T>);
 
 impl<T: UniverseMember> StrongHandle<T> {
     /// Creates a [`StrongHandle`] from the given [`Handle`], ensuring that its referent will
@@ -1159,7 +1159,7 @@ impl<T: UniverseMember> StrongHandle<T> {
     }
 }
 
-impl<T: UniverseMember> Drop for StrongHandle<T> {
+impl<T> Drop for StrongHandle<T> {
     fn drop(&mut self) {
         self.0.inner.strong_handle_count.fetch_sub(1, atomic::Ordering::Relaxed);
     }
@@ -1167,7 +1167,7 @@ impl<T: UniverseMember> Drop for StrongHandle<T> {
 
 // TODO: consider removing this in favor of separate API and conversions,
 // or making `Handle` generic over a strength parameter.
-impl<T: UniverseMember> Deref for StrongHandle<T> {
+impl<T> Deref for StrongHandle<T> {
     type Target = Handle<T>;
 
     fn deref(&self) -> &Self::Target {
@@ -1283,10 +1283,9 @@ impl<T> HandlePtr for Handle<T> {
         Arc::as_ptr(&self.inner).cast::<()>()
     }
 }
-
 impl<T: UniverseMember> HandlePtr for StrongHandle<T> {
     fn as_erased_shared_pointer(&self) -> *const () {
-        Arc::as_ptr(&self.inner).cast::<()>()
+        <StrongHandle<T> as AsRef<Handle<T>>>::as_ref(self).as_erased_shared_pointer()
     }
 }
 
@@ -1361,6 +1360,35 @@ impl ErasedHandle for AnyHandle {
 
     fn to_any_handle(&self) -> AnyHandle {
         self.clone()
+    }
+
+    fn as_entity(&self, expected_universe: UniverseId) -> Result<ecs::Entity, HandleError> {
+        <dyn ErasedHandle as ErasedHandle>::as_entity(&**self, expected_universe)
+    }
+
+    #[doc(hidden)]
+    fn as_any_of_handle(&self) -> &dyn Any {
+        <dyn ErasedHandle as ErasedHandle>::as_any_of_handle(&**self)
+    }
+}
+
+impl ErasedHandle for AnyStrongHandle {
+    // All methods delegated through deref to `dyn ErasedHandle`.
+
+    fn name(&self) -> Name {
+        <dyn ErasedHandle as ErasedHandle>::name(&**self)
+    }
+
+    fn handle_type(&self) -> Type {
+        <dyn ErasedHandle as ErasedHandle>::handle_type(&**self)
+    }
+
+    fn universe_id(&self) -> Option<UniverseId> {
+        <dyn ErasedHandle as ErasedHandle>::universe_id(&**self)
+    }
+
+    fn to_any_handle(&self) -> AnyHandle {
+        <dyn ErasedHandle as ErasedHandle>::to_any_handle(&**self)
     }
 
     fn as_entity(&self, expected_universe: UniverseId) -> Result<ecs::Entity, HandleError> {
@@ -1449,6 +1477,19 @@ impl<'a, T: UniverseMember> TryFrom<&'a AnyHandle> for &'a Handle<T> {
         handle.try_into()
     }
 }
+impl<'a, T: UniverseMember> TryFrom<&'a AnyStrongHandle> for &'a Handle<T> {
+    type Error = TypeError;
+
+    /// Downcast the handle to a concrete type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the handle points to some other type than `T`.
+    fn try_from(handle: &'a AnyStrongHandle) -> Result<Self, Self::Error> {
+        let handle: &dyn ErasedHandle = handle.as_ref();
+        handle.try_into()
+    }
+}
 
 impl<T: UniverseMember> TryFrom<AnyHandle> for Handle<T> {
     type Error = TypeError;
@@ -1464,6 +1505,18 @@ impl<T: UniverseMember> TryFrom<AnyHandle> for Handle<T> {
         handle.try_into()
     }
 }
+impl<T: UniverseMember> TryFrom<AnyStrongHandle> for StrongHandle<T> {
+    type Error = TypeError;
+
+    /// Downcast the handle to a concrete type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the handle points to some other type than `T`.
+    fn try_from(handle: AnyStrongHandle) -> Result<Self, Self::Error> {
+        MemberBoilerplate::downcast_strong_handle(handle)
+    }
+}
 
 impl<'a, T: ?Sized + ErasedHandle> From<&'a T> for AnyHandle {
     fn from(handle: &'a T) -> Self {
@@ -1474,6 +1527,11 @@ impl<'a, T: ?Sized + ErasedHandle> From<&'a T> for AnyHandle {
 impl<T: UniverseMember> From<Handle<T>> for AnyHandle {
     fn from(handle: Handle<T>) -> Self {
         MemberBoilerplate::into_any_handle(handle)
+    }
+}
+impl<T: UniverseMember> From<StrongHandle<T>> for AnyStrongHandle {
+    fn from(handle: StrongHandle<T>) -> Self {
+        MemberBoilerplate::into_any_strong_handle(handle)
     }
 }
 

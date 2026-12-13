@@ -22,8 +22,8 @@ use crate::text::FontDef;
 use crate::time;
 use crate::transaction;
 use crate::universe::{
-    self, ErasedHandle, Handle, InsertError, ReadTicket, TypeError, Universe, handle::HandlePtr,
-    universe_txn as ut,
+    self, ErasedHandle, Handle, InsertError, ReadTicket, StrongHandle, TypeError, Universe,
+    handle::HandlePtr, universe_txn as ut,
 };
 
 // -------------------------------------------------------------------------------------------------
@@ -95,6 +95,17 @@ pub(in crate::universe) trait MemberBoilerplate: Sized {
 
     /// Generic constructor for [`AnyHandle`].
     fn into_any_handle(handle: Handle<Self>) -> AnyHandle;
+
+    /// Generic constructor for [`AnyStrongHandle`].
+    fn into_any_strong_handle(handle: StrongHandle<Self>) -> AnyStrongHandle
+    where
+        Self: UniverseMember;
+
+    /// Downcast `AnyStrongHandle` to a handle with concrete type.
+    /// Inverse of [`Self::into_any_strong_handle()`].
+    fn downcast_strong_handle(handle: AnyStrongHandle) -> Result<StrongHandle<Self>, TypeError>
+    where
+        Self: UniverseMember;
 
     /// Generic constructor for [`AnyPending`].
     fn into_any_pending(handle: Handle<Self>, value: Option<Box<Self>>) -> AnyPending;
@@ -188,6 +199,23 @@ macro_rules! impl_universe_for_member {
 
             fn into_any_handle(handle: Handle<Self>) -> AnyHandle {
                 AnyHandle::$member_type(handle)
+            }
+
+            fn into_any_strong_handle(handle: StrongHandle<Self>) -> AnyStrongHandle {
+                AnyStrongHandle::$member_type(handle)
+            }
+
+            fn downcast_strong_handle(
+                handle: AnyStrongHandle,
+            ) -> Result<StrongHandle<Self>, TypeError> {
+                match handle {
+                    AnyStrongHandle::$member_type(h) => Ok(h),
+                    _ => Err(TypeError {
+                        name: handle.name(),
+                        actual_type: handle.handle_type(),
+                        expected_type: Self::TYPE,
+                    }),
+                }
             }
 
             fn into_any_pending(handle: Handle<Self>, value: Option<Box<Self>>) -> AnyPending {
@@ -287,6 +315,8 @@ macro_rules! member_enums_and_impls {
 
         /// Holds any one of the concrete [`Handle<T>`](Handle) types that can be in a [`Universe`].
         ///
+        /// This is a weak reference. [`AnyStrongHandle`] is the strong form.
+        ///
         /// See also [`ErasedHandle`], which is implemented by `Handle`s rather than owning one.
         /// This type dereferences to `dyn ErasedHandle` to provide all the operations that
         /// trait does.
@@ -295,6 +325,21 @@ macro_rules! member_enums_and_impls {
         #[allow(missing_docs, reason = "variant meanings are obvious from name")]
         pub enum AnyHandle {
             $( $member_type(Handle<$member_type>), )*
+        }
+
+        /// Holds any one of the concrete [`StrongHandle<T>`](StrongHandle) types that can be in a
+        /// [`Universe`].
+        ///
+        /// This is a strong reference. [`AnyHandle`] is the weak form.
+        ///
+        /// See also [`ErasedHandle`], which is implemented by `Handle`s rather than owning one.
+        /// This type dereferences to `dyn ErasedHandle` to provide all the operations that
+        /// trait does.
+        #[derive(Clone, Debug)]
+        #[non_exhaustive]
+        #[allow(missing_docs, reason = "variant meanings are obvious from name")]
+        pub enum AnyStrongHandle {
+            $( $member_type(StrongHandle<$member_type>), )*
         }
 
         impl AnyHandle {
@@ -342,6 +387,27 @@ macro_rules! member_enums_and_impls {
             fn deref(&self) -> &Self::Target {
                 match self {
                     $( Self::$member_type(r) => r, )*
+                }
+            }
+        }
+        impl core::ops::Deref for AnyStrongHandle {
+            type Target = dyn ErasedHandle;
+
+            fn deref(&self) -> &Self::Target {
+                match self {
+                    $( Self::$member_type(r) => r.as_ref(), )*
+                }
+            }
+        }
+
+        impl From<AnyHandle> for AnyStrongHandle {
+            fn from(handle: AnyHandle) -> Self {
+                match handle {
+                    $(
+                        AnyHandle::$member_type(handle) => {
+                            AnyStrongHandle::$member_type(StrongHandle::new(handle))
+                        }
+                    )*
                 }
             }
         }
@@ -758,18 +824,59 @@ impl AnyHandle {
     }
 }
 
+impl AnyStrongHandle {
+    /// Downcast to a specific `Handle<T>` type.
+    ///
+    /// This operation is also available as a [`TryFrom`] implementation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the handle points to some other type than `T`.
+    pub fn downcast_ref<T: UniverseMember>(&self) -> Result<&Handle<T>, TypeError> {
+        self.try_into()
+    }
+
+    /// Downcast to a specific `StrongHandle<T>` type.
+    ///
+    /// This operation is also available as a [`TryFrom`] implementation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the handle points to some other type than `T`.
+    pub fn downcast<T: UniverseMember>(self) -> Result<StrongHandle<T>, TypeError> {
+        self.try_into()
+    }
+}
+
 impl AsRef<dyn ErasedHandle> for AnyHandle {
     fn as_ref(&self) -> &dyn ErasedHandle {
         &**self
     }
 }
+impl AsRef<dyn ErasedHandle> for AnyStrongHandle {
+    fn as_ref(&self) -> &dyn ErasedHandle {
+        &**self
+    }
+}
+
 impl core::borrow::Borrow<dyn ErasedHandle> for AnyHandle {
+    fn borrow(&self) -> &dyn ErasedHandle {
+        &**self
+    }
+}
+impl core::borrow::Borrow<dyn ErasedHandle> for AnyStrongHandle {
     fn borrow(&self) -> &dyn ErasedHandle {
         &**self
     }
 }
 
 impl HandlePtr for AnyHandle {
+    fn as_erased_shared_pointer(&self) -> *const () {
+        let r: &dyn ErasedHandle = &**self;
+        r.as_erased_shared_pointer()
+    }
+}
+impl HandlePtr for AnyStrongHandle {
     fn as_erased_shared_pointer(&self) -> *const () {
         let r: &dyn ErasedHandle = &**self;
         r.as_erased_shared_pointer()
@@ -789,13 +896,37 @@ impl hash::Hash for AnyHandle {
     }
 }
 
+impl PartialEq for AnyStrongHandle {
+    fn eq(&self, other: &AnyStrongHandle) -> bool {
+        self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
+    }
+}
+impl Eq for AnyStrongHandle {}
+impl hash::Hash for AnyStrongHandle {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        // Must agree with `Hash for Handle` and `Hash for dyn ErasedHandle`
+        self.as_erased_shared_pointer().hash(state);
+    }
+}
+
 impl PartialEq<dyn ErasedHandle> for AnyHandle {
     fn eq(&self, other: &dyn ErasedHandle) -> bool {
         self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
     }
 }
+impl PartialEq<dyn ErasedHandle> for AnyStrongHandle {
+    fn eq(&self, other: &dyn ErasedHandle) -> bool {
+        self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
+    }
+}
+
 impl hashbrown::Equivalent<AnyHandle> for dyn ErasedHandle {
     fn equivalent(&self, other: &AnyHandle) -> bool {
+        self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
+    }
+}
+impl hashbrown::Equivalent<AnyStrongHandle> for dyn ErasedHandle {
+    fn equivalent(&self, other: &AnyStrongHandle) -> bool {
         self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
     }
 }
@@ -805,6 +936,14 @@ where
     Handle<T>: HandlePtr,
 {
     fn eq(&self, other: &Handle<T>) -> bool {
+        self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
+    }
+}
+impl<T> PartialEq<StrongHandle<T>> for AnyStrongHandle
+where
+    Handle<T>: HandlePtr,
+{
+    fn eq(&self, other: &StrongHandle<T>) -> bool {
         self.as_erased_shared_pointer() == other.as_erased_shared_pointer()
     }
 }
