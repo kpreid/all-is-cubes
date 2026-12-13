@@ -1054,6 +1054,7 @@ impl VisitHandles for Primitive {
 
 mod conversions_for_indirect {
     use super::*;
+    use crate::universe::StrongHandle;
 
     impl From<Handle<BlockDef>> for Primitive {
         /// Convert a `Handle<BlockDef>` into a [`Primitive::Indirect`] that refers to it.
@@ -1069,6 +1070,17 @@ mod conversions_for_indirect {
         /// within the given [`BlockDef`] (except in case of errors).
         fn from(block_def_handle: Handle<BlockDef>) -> Self {
             Block::from_primitive(Primitive::Indirect(block_def_handle))
+        }
+    }
+
+    impl From<&StrongHandle<BlockDef>> for Block {
+        /// Convert a `StrongHandle<BlockDef>` into a block with [`Primitive::Indirect`]
+        /// that refers to it.
+        ///
+        /// The returned block will evaluate to the same [`EvaluatedBlock`] as the block contained
+        /// within the given [`BlockDef`] (except in case of errors).
+        fn from(block_def_handle: &StrongHandle<BlockDef>) -> Self {
+            Block::from_primitive(Primitive::Indirect(block_def_handle.to_weak()))
         }
     }
 }

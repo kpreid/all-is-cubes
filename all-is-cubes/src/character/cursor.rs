@@ -299,7 +299,7 @@ mod tests {
         space.mutate(universe.read_ticket(), |m| {
             m.fill_all(|p| Some(blocks[p.x as usize])).unwrap();
         });
-        universe.insert_anonymous(space)
+        universe.insert_anonymous(space).into_weak()
     }
 
     /// A [`Ray`] aligned with the X axis, such that it starts in cube [-1, 0, 0] and hits

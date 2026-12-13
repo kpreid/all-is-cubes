@@ -270,7 +270,7 @@ mod tests {
             .build();
         let space_handle = universe.insert_anonymous(block_space);
         let partial_block = Block::builder()
-            .voxels_handle(resolution, space_handle.clone())
+            .voxels_handle(resolution, space_handle.to_weak())
             .display_name("P")
             .build();
 

@@ -180,7 +180,7 @@ async fn export_character_not_supported() {
     universe
         .insert(
             "x".into(),
-            Character::spawn_default(universe.read_ticket(), space).unwrap(),
+            Character::spawn_default(universe.read_ticket(), space.to_weak()).unwrap(),
         )
         .unwrap();
 

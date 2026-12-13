@@ -454,7 +454,7 @@ fn listens_to_block_changes() {
         universe.read_ticket(),
         block::from_color!(Rgba::WHITE),
     ));
-    let indirect = Block::from(block_def_handle.clone());
+    let indirect = Block::from(&block_def_handle);
 
     // Set up space and listener
     let space = Space::builder(GridAab::ORIGIN_CUBE)
@@ -471,7 +471,9 @@ fn listens_to_block_changes() {
     universe
         .execute_1(&block_def_handle, BlockDefTransaction::overwrite(new_block))
         .unwrap();
-    let new_evaluated = Block::from(block_def_handle).evaluate(universe.read_ticket()).unwrap();
+    let new_evaluated = Block::from(block_def_handle.to_weak())
+        .evaluate(universe.read_ticket())
+        .unwrap();
 
     // This does not result in an outgoing notification, because we don't want
     // computations like reevaluation to happen during the notification process.

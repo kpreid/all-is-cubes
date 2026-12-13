@@ -102,7 +102,9 @@ fn block_mesh_benches(c: &mut Criterion) {
         let block = Block::builder()
             .voxels_handle(
                 R16,
-                universe.insert_anonymous(half_space(&block::from_color!(Rgba::WHITE))),
+                universe
+                    .insert_anonymous(half_space(&block::from_color!(Rgba::WHITE)))
+                    .into_weak(),
             )
             .build();
         iter_reused_block_mesh(b, universe, options, &block);
@@ -294,7 +296,7 @@ fn dynamic_benches(c: &mut Criterion) {
         b.iter_batched_ref(
             || {
                 let csm: dynamic::ChunkedSpaceMesh<Mt, 16> =
-                    dynamic::ChunkedSpaceMesh::new(space_handle.clone(), Allocator::new(), true);
+                    dynamic::ChunkedSpaceMesh::new(space_handle.to_weak(), Allocator::new(), true);
                 csm
             },
             |csm| {
@@ -432,7 +434,7 @@ fn dynamic_benches(c: &mut Criterion) {
                 || {
                     State::<Mt>::new(
                         universe,
-                        space_handle.clone(),
+                        space_handle.to_weak(),
                         default_camera.clone(),
                         Allocator::new(),
                     )
@@ -448,7 +450,7 @@ fn dynamic_benches(c: &mut Criterion) {
                 || {
                     State::<PovMt>::new(
                         universe,
-                        space_handle.clone(),
+                        space_handle.to_weak(),
                         default_camera.clone(),
                         mesh::texture::NoTextures,
                     )
@@ -607,7 +609,9 @@ fn checkerboard_block(universe: &mut Universe, voxels: &[Block; 2]) -> Block {
     Block::builder()
         .voxels_handle(
             R16,
-            universe.insert_anonymous(checkerboard_space(voxels, universe.read_ticket())),
+            universe
+                .insert_anonymous(checkerboard_space(voxels, universe.read_ticket()))
+                .into_weak(),
         )
         .build()
 }

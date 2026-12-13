@@ -108,7 +108,7 @@ fn listen_indirect_atom() {
         universe.read_ticket(),
         block::from_color!(Rgba::WHITE),
     ));
-    let indirect = Block::from(block_def_handle.clone());
+    let indirect = Block::from(block_def_handle.to_weak());
     let log = Log::new();
     listen(&universe, &indirect, log.listener()).unwrap();
     assert_eq!(log.drain(), []);
@@ -188,7 +188,7 @@ fn listen_recur() {
     let mut universe = Universe::new();
     let [block_0, block_1] = make_some_blocks();
     let space_handle = universe.insert_anonymous(Space::empty_positive(2, 1, 1));
-    let block = Block::builder().voxels_handle(R1, space_handle.clone()).build();
+    let block = Block::builder().voxels_handle(R1, space_handle.to_weak()).build();
     let log = Log::new();
     listen(&universe, &block, log.listener()).unwrap();
     assert_eq!(log.drain(), []);
@@ -361,7 +361,7 @@ mod txn {
         let [b1, b2] = make_some_blocks();
         let mut universe = Universe::new();
         let block_def_handle = universe.insert_anonymous(BlockDef::new(universe.read_ticket(), b1));
-        let indirect = Block::from(block_def_handle.clone());
+        let indirect = Block::from(block_def_handle.to_weak());
         let log = Log::new();
         listen(&universe, &indirect, log.listener()).unwrap();
         assert_eq!(log.drain(), []);

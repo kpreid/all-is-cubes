@@ -18,6 +18,9 @@ use crate::universe::{
     MemberBoilerplate, Name, ReadTicket, Universe, UniverseId, UniverseMember,
 };
 
+#[cfg(doc)]
+use crate::universe::StrongHandle;
+
 // Reëxports for macro-generated types
 #[doc(inline)]
 pub(in crate::universe) use crate::universe::members::{
@@ -511,6 +514,11 @@ impl UniverseTransaction {
     /// These steps are combined together because anonymous insertion is special, in that it cannot
     /// fail to merge with the current state of the transaction, and it is a commonly needed
     /// operation.
+    ///
+    /// Unlike [`Universe::insert_anonymous()`], this does not return a [`StrongHandle`].
+    /// This is because the contents of transactions are not subject to garbage collection
+    /// until the transaction is executed, at which point there will presumably be some usage
+    /// of the handle.
     #[must_use = "the insertion will be garbage-collected by the universe if no handle to it is kept"]
     pub fn insert_anonymous<T: UniverseMember>(&mut self, value: T) -> Handle<T> {
         let handle = Handle::new_pending(Name::Pending);
@@ -1288,7 +1296,8 @@ mod tests {
 
         // Transaction has all of:
         // * a member-modifying part
-        let mut transaction = SpaceTransaction::set_cube([0, 0, 0], None, Some(block)).bind(space);
+        let mut transaction =
+            SpaceTransaction::set_cube([0, 0, 0], None, Some(block)).bind(space.to_weak());
         // * an anonymous insertion part
         let _ = transaction.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
 
@@ -1340,8 +1349,8 @@ mod tests {
         let mut u = Universe::new();
         let s1 = u.insert_anonymous(Space::empty_positive(1, 1, 1));
         let s2 = u.insert_anonymous(Space::empty_positive(1, 1, 1));
-        let t1 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_1)).bind(s1);
-        let t2 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_2)).bind(s2);
+        let t1 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_1)).bind(s1.to_weak());
+        let t2 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_2)).bind(s2.to_weak());
         let _ = t1.merge(t2).unwrap();
         // TODO: check the contents
     }
@@ -1351,8 +1360,8 @@ mod tests {
         let [block_1, block_2] = make_some_blocks();
         let mut u = Universe::new();
         let s = u.insert_anonymous(Space::empty_positive(1, 1, 1));
-        let t1 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_1)).bind(s.clone());
-        let t2 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_2)).bind(s.clone());
+        let t1 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_1)).bind(s.to_weak());
+        let t2 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block_2)).bind(s.to_weak());
 
         let error = t1.merge(t2).unwrap_err();
 
@@ -1384,13 +1393,14 @@ mod tests {
         let mut u = Universe::new();
         let s = u.insert_anonymous(Space::empty_positive(1, 1, 1));
         let t1 =
-            SpaceTransaction::set_cube([0, 0, 0], None, Some(new_block.clone())).bind(s.clone());
+            SpaceTransaction::set_cube([0, 0, 0], None, Some(new_block.clone())).bind(s.to_weak());
         let t2 =
-            SpaceTransaction::set_cube([0, 0, 0], Some(old_block.clone()), None).bind(s.clone());
+            SpaceTransaction::set_cube([0, 0, 0], Some(old_block.clone()), None).bind(s.to_weak());
         let t3 = t1.merge(t2).unwrap();
         assert_eq!(
             t3,
-            SpaceTransaction::set_cube([0, 0, 0], Some(old_block), Some(new_block)).bind(s)
+            SpaceTransaction::set_cube([0, 0, 0], Some(old_block), Some(new_block))
+                .bind(s.to_weak())
         );
     }
 
@@ -1477,7 +1487,7 @@ mod tests {
         let mut u1 = Universe::new();
         let mut u2 = Universe::new();
         let s1 = u1.insert_anonymous(Space::empty_positive(1, 1, 1));
-        let t1 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block)).bind(s1);
+        let t1 = SpaceTransaction::set_cube([0, 0, 0], None, Some(block)).bind(s1.to_weak());
 
         let e = t1.execute(&mut u2, (), &mut transaction::no_outputs).unwrap_err();
         assert_matches!(e, ExecuteError::Check(_));
@@ -1510,8 +1520,8 @@ mod tests {
         let s1 = u1.insert_anonymous(Space::empty_positive(1, 1, 1));
         let s2 = u2.insert_anonymous(Space::empty_positive(1, 1, 1));
         let bare_txn = SpaceTransaction::set_cube([0, 0, 0], None, Some(block));
-        let t1 = bare_txn.clone().bind(s1);
-        let t2 = bare_txn.bind(s2);
+        let t1 = bare_txn.clone().bind(s1.to_weak());
+        let t2 = bare_txn.bind(s2.to_weak());
 
         t1.merge(t2).unwrap_err();
     }

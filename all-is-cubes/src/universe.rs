@@ -430,20 +430,20 @@ impl Universe {
     /// Inserts a new object without giving it a specific name, and returns
     /// a handle to it.
     ///
-    /// Anonymous members are subject to garbage collection on the next [`Universe::step()`]
-    /// or [`Universe::compute_outside_step()`];
-    /// the returned handle should be used or converted to a [`StrongHandle`] before then.
-    //---
-    // TODO: This should logically return `StrongHandle`, but that may be too disruptive.
-    // For now, we live with "do something with this handle before the next step".
+    /// Note that anonymous members are subject to garbage collection on the next
+    /// [`Universe::step()`] or [`Universe::compute_outside_step()`];
+    /// the returned [`StrongHandle`] must be kept at least until some use of the corresponding
+    /// [`Handle`] is added to the universe.
     #[expect(clippy::missing_panics_doc, reason = "all panics are bugs")]
     #[must_use = "the insertion will be garbage-collected if no handle to it is kept"]
-    pub fn insert_anonymous<T>(&mut self, value: T) -> Handle<T>
+    pub fn insert_anonymous<T>(&mut self, value: T) -> StrongHandle<T>
     where
         T: UniverseMember,
     {
-        self.insert(Name::Pending, value)
-            .expect("shouldn't happen: insert_anonymous failed")
+        StrongHandle::from(
+            self.insert(Name::Pending, value)
+                .expect("shouldn't happen: insert_anonymous failed"),
+        )
     }
 
     /// Inserts a new object with a specific name.

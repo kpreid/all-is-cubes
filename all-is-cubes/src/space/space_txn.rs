@@ -1117,7 +1117,7 @@ mod tests {
             u.read_ticket(),
             initial_block_value.clone(),
         ));
-        let indirect_block = Block::from(block_handle.clone());
+        let indirect_block = Block::from(block_handle.to_weak());
         let mut space = Space::builder(GridAab::ORIGIN_CUBE).build();
 
         let space_txn =

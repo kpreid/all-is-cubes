@@ -141,9 +141,7 @@ mod tests {
             grant,
             Voxels::new(
                 voxel_space_bounds,
-                StrongHandle::from(
-                    universe.insert_anonymous(Space::builder(voxel_space_bounds).build()),
-                ),
+                universe.insert_anonymous(Space::builder(voxel_space_bounds).build()),
                 R8,
                 [],
             ),

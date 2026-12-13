@@ -15,7 +15,7 @@ use all_is_cubes::listen::Store as _;
 use all_is_cubes::math::{Cube, GridAab, GridCoordinate, GridPoint, Rgba, Vol, zo32};
 use all_is_cubes::space::{BlockIndex, Space, SpaceChange, SpaceTransaction};
 use all_is_cubes::time;
-use all_is_cubes::universe::{Handle, Universe};
+use all_is_cubes::universe::{self, Universe};
 use all_is_cubes_render::Flaws;
 use all_is_cubes_render::camera::{Camera, GraphicsOptions, TransparencyOption, Viewport};
 
@@ -143,7 +143,7 @@ fn todo_ignores_absent_chunks() {
 #[derive(Debug)]
 struct CsmTester<const MBM: usize> {
     universe: Box<Universe>,
-    space: Handle<Space>,
+    space: universe::StrongHandle<Space>,
     camera: Camera,
     csm: ChunkedSpaceMesh<Mt<MBM>, CHUNK_SIZE>,
 }
@@ -151,7 +151,7 @@ struct CsmTester<const MBM: usize> {
 impl<const MBM: usize> CsmTester<MBM> {
     fn new(mut universe: Box<Universe>, space: Space, view_distance: f64) -> Self {
         let space_handle = universe.insert_anonymous(space);
-        let csm = ChunkedSpaceMesh::new(space_handle.clone(), NoTextures, true);
+        let csm = ChunkedSpaceMesh::new(space_handle.to_weak(), NoTextures, true);
         let camera = Camera::new(
             {
                 let mut o = GraphicsOptions::default();
@@ -521,7 +521,7 @@ fn instances_dont_dirty_mesh_when_block_changes() {
         .read_ticket(universe.read_ticket())
         .build_and_mutate(|m| {
             m.set([0, 0, 0], &not_anim).unwrap();
-            m.set([1, 0, 0], Block::from(anim_def.clone())).unwrap();
+            m.set([1, 0, 0], Block::from(anim_def.to_weak())).unwrap();
             Ok(())
         })
         .unwrap();

@@ -50,7 +50,7 @@ fn render_benches(c: &mut Criterion, instance: &wgpu::Instance) {
 
         b.iter_with_large_drop(move || {
             for txn in [&txn1, &txn2] {
-                txn.clone().bind(space.clone()).execute(&mut universe, (), &mut drop).unwrap();
+                txn.clone().bind(space.to_weak()).execute(&mut universe, (), &mut drop).unwrap();
             }
             renderer
                 .lock()
@@ -88,7 +88,7 @@ async fn create_updated_renderer(
     instance: &wgpu::Instance,
 ) -> (
     Box<Universe>,
-    universe::Handle<Space>,
+    universe::StrongHandle<Space>,
     Arc<Mutex<headless::Renderer>>,
 ) {
     let mut universe = Universe::new();
@@ -103,7 +103,7 @@ async fn create_updated_renderer(
     universe
         .insert(
             "character".into(),
-            Character::spawn_default(universe.read_ticket(), space.clone()).unwrap(),
+            Character::spawn_default(universe.read_ticket(), space.to_weak()).unwrap(),
         )
         .unwrap();
 

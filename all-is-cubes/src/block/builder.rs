@@ -624,12 +624,12 @@ mod tests {
         assert_eq!(
             Block::builder()
                 .display_name("hello world")
-                .voxels_handle(R2, space_handle.clone())
+                .voxels_handle(R2, space_handle.to_weak())
                 .build(),
             Block::from_primitive(Primitive::Recur {
                 offset: GridPoint::origin(),
                 resolution: R2, // not same as space size
-                space: space_handle
+                space: space_handle.into_weak()
             })
             .with_modifier(SetAttribute::DisplayName("hello world".into())),
         );

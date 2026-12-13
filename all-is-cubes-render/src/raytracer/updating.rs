@@ -228,21 +228,21 @@ mod tests {
     use all_is_cubes::euclid::{size2, vec3};
     use all_is_cubes::math::ps64;
     use all_is_cubes::space::CubeTransaction;
-    use all_is_cubes::universe::Universe;
+    use all_is_cubes::universe::{StrongHandle, Universe};
     use alloc::string::ToString;
     use manyfmt::{Refmt, formats::Unquote};
     use pretty_assertions::assert_eq;
 
     struct EquivalenceTester {
         camera: Camera,
-        space: Handle<Space>,
+        space: StrongHandle<Space>,
         graphics_options: listen::DynSource<Arc<GraphicsOptions>>,
         custom_options: listen::DynSource<Arc<()>>,
         updating: UpdatingSpaceRaytracer<CharacterRtData>,
     }
 
     impl EquivalenceTester {
-        fn new(read_ticket: ReadTicket<'_>, space: Handle<Space>) -> Self {
+        fn new(read_ticket: ReadTicket<'_>, space: StrongHandle<Space>) -> Self {
             let bounds = space.read(read_ticket).unwrap().bounds();
 
             // TODO: add tests of changing the options
@@ -261,7 +261,7 @@ mod tests {
 
             Self {
                 updating: UpdatingSpaceRaytracer::new(
-                    space.clone(),
+                    space.to_weak(),
                     graphics_options.clone(),
                     custom_options.clone(),
                 ),

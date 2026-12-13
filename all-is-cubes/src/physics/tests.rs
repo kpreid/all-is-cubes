@@ -45,10 +45,11 @@ impl BodyTester {
         let mut universe = Universe::new();
         universe.set_clock(time::Clock::new(schedule, 0));
         let space_handle = universe.insert_anonymous(space);
-        let body_entity = universe.ecs_mut().spawn((body, ParentSpace(space_handle.clone()))).id();
+        let body_entity =
+            universe.ecs_mut().spawn((body, ParentSpace(space_handle.to_weak()))).id();
         BodyTester {
             universe,
-            space: universe::StrongHandle::new(space_handle),
+            space: space_handle,
             body_entity,
         }
     }

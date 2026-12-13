@@ -885,7 +885,7 @@ mod tests {
         let block_def_handle = universe.insert_anonymous(block_def);
         let eval_def_handle =
             block_def_handle.read(universe.read_ticket()).unwrap().evaluate().unwrap();
-        let indirect_block = Block::from(block_def_handle);
+        let indirect_block = Block::from(&block_def_handle);
         let eval_indirect = indirect_block.evaluate(universe.read_ticket()).unwrap();
 
         assert_eq!(
@@ -940,7 +940,7 @@ mod tests {
         let block_def_handle = universe.insert_anonymous(block_def);
         let eval_def_handle_error =
             block_def_handle.read(universe.read_ticket()).unwrap().evaluate().unwrap_err();
-        let indirect_block = Block::from(block_def_handle);
+        let indirect_block = Block::from(&block_def_handle);
         let eval_indirect_error = indirect_block.evaluate(universe.read_ticket()).unwrap_err();
 
         assert_eq!(

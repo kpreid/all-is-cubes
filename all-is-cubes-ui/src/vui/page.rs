@@ -282,11 +282,11 @@ impl PageInst {
         match self.create_space(actual_ui_size, universe) {
             Ok(space) => {
                 self.cached = Some(PageInstCache {
-                    space: StrongHandle::new(space.clone()),
+                    space: space.clone(),
                     requested_ui_size,
                     actual_ui_size,
                 });
-                space
+                space.into_weak() // TODO: return StrongHandle?
             }
             Err(error) => {
                 // TODO: Recover by using old space or by popping the page state stack if possible
@@ -302,7 +302,7 @@ impl PageInst {
         &self,
         size: UiSize,
         universe: &mut Universe,
-    ) -> Result<Handle<Space>, InstallVuiError> {
+    ) -> Result<StrongHandle<Space>, InstallVuiError> {
         let space = universe.insert_anonymous(size.create_space());
         let txn = install_widgets(
             LayoutGrant::new(size.space_bounds()),
@@ -359,7 +359,7 @@ pub(crate) mod parts {
         )?;
         Ok(Arc::new(widgets::Voxels::new(
             space.bounds(),
-            universe.insert_anonymous(space).into(),
+            universe.insert_anonymous(space),
             resolution,
             [],
         )))

@@ -4,7 +4,7 @@ use all_is_cubes::character::Character;
 use all_is_cubes::euclid::Vector3D;
 use all_is_cubes::math::{self, FreeCoordinate, NotNan, ps64};
 use all_is_cubes::space::Space;
-use all_is_cubes::universe::{ArbitraryWithUniverse, StrongHandle, Universe};
+use all_is_cubes::universe::{ArbitraryWithUniverse, Universe};
 
 use libfuzzer_sys::fuzz_target;
 
@@ -41,10 +41,11 @@ fuzz_target!(|input: (
 
     let mut universe = Universe::new();
     let space_handle = universe.insert_anonymous(space);
-    let mut character = Character::spawn_default(universe.read_ticket(), space_handle).unwrap();
+    let mut character =
+        Character::spawn_default(universe.read_ticket(), space_handle.to_weak()).unwrap();
     character.body.set_position(position);
     character.body.add_velocity(velocity);
-    let character = StrongHandle::from(universe.insert_anonymous(character));
+    let character = universe.insert_anonymous(character);
 
     for i in 0..5000 {
         if !interesting_bounds_aab

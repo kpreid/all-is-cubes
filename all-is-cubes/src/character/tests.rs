@@ -18,12 +18,12 @@ use crate::raycast::Ray;
 use crate::space::Space;
 use crate::time;
 use crate::transaction::{self, Transaction as _, TransactionTester};
-use crate::universe::{Handle, Universe};
+use crate::universe::{Handle, StrongHandle, Universe};
 
 /// Construct a character from a particular [`Spawn`] which is not a space’s default.
 fn create_character_in_space(
     f: impl Fn(&mut Space) -> Spawn,
-) -> (Box<Universe>, Handle<Space>, Handle<Character>) {
+) -> (Box<Universe>, StrongHandle<Space>, Handle<Character>) {
     let mut universe = Universe::new();
     let mut space = Space::empty_positive(1, 1, 1);
     let spawn = f(&mut space);
@@ -31,7 +31,7 @@ fn create_character_in_space(
     let character_handle = universe
         .insert(
             "character".into(),
-            Character::spawn(&spawn, space_handle.clone()),
+            Character::spawn(&spawn, space_handle.to_weak()),
         )
         .unwrap();
     (universe, space_handle, character_handle)
@@ -202,15 +202,15 @@ fn transaction_systematic() {
     TransactionTester::new()
         // Set space
         .transaction(
-            CharacterTransaction::move_to_space(space_handle.clone()),
+            CharacterTransaction::move_to_space(space_handle.to_weak()),
             |_, after| rassert(after.space == space_handle, "expected space_handle"),
         )
         .transaction(
-            CharacterTransaction::move_to_space(new_space_1.clone()),
+            CharacterTransaction::move_to_space(new_space_1.to_weak()),
             |_, after| rassert(after.space == new_space_1, "expected new_space_1"),
         )
         .transaction(
-            CharacterTransaction::move_to_space(new_space_2.clone()),
+            CharacterTransaction::move_to_space(new_space_2.to_weak()),
             |_, after| rassert(after.space == new_space_2, "expected new_space_2"),
         )
         // Body transactions
@@ -261,10 +261,12 @@ fn transaction_systematic() {
                 )
             },
         )
-        .target(|| Character::spawn_default(universe.read_ticket(), space_handle.clone()).unwrap())
+        .target(|| {
+            Character::spawn_default(universe.read_ticket(), space_handle.to_weak()).unwrap()
+        })
         .target(|| {
             let mut character =
-                Character::spawn_default(universe.read_ticket(), space_handle.clone()).unwrap();
+                Character::spawn_default(universe.read_ticket(), space_handle.to_weak()).unwrap();
             CharacterTransaction::inventory(InventoryTransaction::insert([old_item.clone()]))
                 .execute(
                     &mut character,
@@ -286,7 +288,7 @@ fn jumping() {
             .filled_with(block::from_color!(Rgb01::WHITE))
             .build(),
     );
-    let mut character = Character::spawn_default(universe.read_ticket(), space).unwrap();
+    let mut character = Character::spawn_default(universe.read_ticket(), space.to_weak()).unwrap();
     character.body.set_position(point3(
         0.,
         character.body.collision_box_rel().face_coordinate_outward(Face::NY) + 1.001,
@@ -357,7 +359,7 @@ fn click_wrong_space_or_correct_space() {
     let sp1 = make_space();
     let sp2 = make_space();
     let character = universe
-        .insert_anonymous(Character::spawn_default(universe.read_ticket(), sp2.clone()).unwrap());
+        .insert_anonymous(Character::spawn_default(universe.read_ticket(), sp2.to_weak()).unwrap());
 
     // Click in wrong space
     {
@@ -371,7 +373,7 @@ fn click_wrong_space_or_correct_space() {
         assert!(cursor.is_some());
         let error = Character::click(
             universe.read_ticket(),
-            character.clone(),
+            character.to_weak(),
             cursor.as_ref(),
             0,
         )
@@ -389,8 +391,13 @@ fn click_wrong_space_or_correct_space() {
         )
         .unwrap();
         assert!(cursor.is_some());
-        let error =
-            Character::click(universe.read_ticket(), character, cursor.as_ref(), 0).unwrap_err();
+        let error = Character::click(
+            universe.read_ticket(),
+            character.to_weak(),
+            cursor.as_ref(),
+            0,
+        )
+        .unwrap_err();
         assert_matches!(error, ToolError::NoTool);
     }
 }
@@ -399,7 +406,8 @@ fn click_wrong_space_or_correct_space() {
 fn selected_slot_notification() {
     let mut universe = Universe::new();
     let space_handle = universe.insert_anonymous(Space::empty_positive(1, 1, 1));
-    let mut character = Character::spawn_default(universe.read_ticket(), space_handle).unwrap();
+    let mut character =
+        Character::spawn_default(universe.read_ticket(), space_handle.to_weak()).unwrap();
     let log = Log::new();
     character.listen(log.listener());
 

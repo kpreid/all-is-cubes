@@ -245,12 +245,12 @@ mod tests {
     use all_is_cubes::character::CharacterTransaction;
     use all_is_cubes::inv;
     use all_is_cubes::space::Space;
-    use all_is_cubes::universe::{Handle, Universe};
+    use all_is_cubes::universe::Universe;
     use alloc::boxed::Box;
 
     struct Tester {
         universe: Box<Universe>,
-        space: Handle<Space>,
+        space: StrongHandle<Space>,
         character: StrongHandle<Character>,
         character_cell: listen::Cell<Option<StrongHandle<Character>>>,
         watcher: InventoryWatcher,
@@ -260,9 +260,9 @@ mod tests {
         pub fn new() -> Self {
             let mut universe = Universe::new();
             let space = universe.insert_anonymous(Space::empty_positive(1, 1, 1));
-            let character = StrongHandle::new(universe.insert_anonymous(
-                Character::spawn_default(universe.read_ticket(), space.clone()).unwrap(),
-            ));
+            let character = universe.insert_anonymous(
+                Character::spawn_default(universe.read_ticket(), space.to_weak()).unwrap(),
+            );
             let character_cell = listen::Cell::new(Some(character.clone()));
             let mut watcher = InventoryWatcher::new(
                 character_cell.as_source(),
@@ -317,9 +317,9 @@ mod tests {
         let mut t = Tester::new();
 
         // Construct new character with different inventory.
-        let new_character = StrongHandle::new(t.universe.insert_anonymous(
-            Character::spawn_default(t.universe.read_ticket(), t.space.clone()).unwrap(),
-        ));
+        let new_character = t.universe.insert_anonymous(
+            Character::spawn_default(t.universe.read_ticket(), t.space.to_weak()).unwrap(),
+        );
         t.universe
             .execute_1(
                 &new_character,

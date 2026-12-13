@@ -16,7 +16,7 @@ use all_is_cubes::math::Face;
 use all_is_cubes::space;
 use all_is_cubes::time;
 use all_is_cubes::transaction::{self, Transaction as _};
-use all_is_cubes::universe::{ReadTicket, StrongHandle, Universe, UniverseTransaction};
+use all_is_cubes::universe::{ReadTicket, Universe, UniverseTransaction};
 use all_is_cubes::util::{ConciseDebug, Refmt, YieldProgress};
 use all_is_cubes_render::Rendering;
 use all_is_cubes_render::camera::Viewport;
@@ -308,7 +308,7 @@ fn multi_compare_widget(
             gravity,
         )
         .unwrap();
-    let space_handle = StrongHandle::from(context.universe_mut().insert_anonymous(space));
+    let space_handle = context.universe_mut().insert_anonymous(space);
 
     test_procedure(&mut || {
         let read_ticket = context.universe().read_ticket();

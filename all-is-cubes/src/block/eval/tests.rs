@@ -426,7 +426,7 @@ fn voxels_partial_not_filling() {
         m.fill_all_uniform(&block::from_color!(Rgba::WHITE)).unwrap()
     });
     let space_handle = universe.insert_anonymous(space);
-    let block = Block::builder().voxels_handle(resolution, space_handle).build();
+    let block = Block::builder().voxels_handle(resolution, space_handle.to_weak()).build();
 
     let e = eval_in(&block, &universe);
     // of 6 faces, 2 are opaque and 2 are half-transparent, thus there are 8 opaque half-faces.
@@ -457,23 +457,23 @@ fn uniform_collision() {
 
     // This block has its low corner `None` and the rest `Hard`
     let non_uniform_block =
-        Block::builder().voxels_handle(resolution, space_handle.clone()).build();
+        Block::builder().voxels_handle(resolution, space_handle.to_weak()).build();
 
     // This block has all 8 voxels `Hard`
     let uniform_hard_block = Block::builder()
-        .voxels_handle(resolution, space_handle.clone())
+        .voxels_handle(resolution, space_handle.to_weak())
         .offset(point3(2, 0, 0))
         .build();
 
     // This block has all 8 voxels `None`
     let uniform_none_block = Block::builder()
-        .voxels_handle(resolution, space_handle.clone())
+        .voxels_handle(resolution, space_handle.to_weak())
         .offset(point3(4, 0, 0))
         .build();
 
     // This block goes off the edge of the space and is thus half `None` half `Hard`.
     let partial_block = Block::builder()
-        .voxels_handle(resolution, space_handle)
+        .voxels_handle(resolution, space_handle.to_weak())
         .offset(point3(2, 1, 0))
         .build();
 
@@ -518,7 +518,7 @@ fn recur_with_offset() {
     let block_at_offset = Block::from_primitive(Primitive::Recur {
         offset: offset.to_point(),
         resolution,
-        space: space_handle,
+        space: space_handle.to_weak(),
     });
 
     let e = eval_in(&block_at_offset, &universe);
@@ -548,7 +548,7 @@ fn recur_offset_negative_overflow() {
     let block_at_offset = Block::from_primitive(Primitive::Recur {
         offset: GridPoint::new(-414232629, -2147483648, -13697025),
         resolution: R128,
-        space: universe.insert_anonymous(space),
+        space: universe.insert_anonymous(space).into_weak(),
     });
 
     let e = eval_in(&block_at_offset, &universe);
@@ -598,11 +598,11 @@ fn indirect_equivalence() {
         })
         .unwrap();
     let space_handle = universe.insert_anonymous(space);
-    let block = Block::builder().voxels_handle(resolution, space_handle).build();
+    let block = Block::builder().voxels_handle(resolution, space_handle.to_weak()).build();
 
     let eval_bare = eval_in(&block, &universe);
     let block_def_handle = universe.insert_anonymous(BlockDef::new(universe.read_ticket(), block));
-    let indirect_block = Block::from(block_def_handle);
+    let indirect_block = Block::from(&block_def_handle);
     let eval_def = eval_in(&indirect_block, &universe);
 
     assert_eq!(
@@ -638,7 +638,11 @@ fn indirect_equivalence() {
 #[test]
 fn indirect_has_derived_value_cache_internally() {
     let mut universe = Universe::new();
-    let block = Block::from(universe.insert_anonymous(BlockDef::new(universe.read_ticket(), AIR)));
+    let block = Block::from(
+        universe
+            .insert_anonymous(BlockDef::new(universe.read_ticket(), AIR))
+            .into_weak(),
+    );
     assert!(
         block
             .evaluate_impl(&block::EvalFilter::new(universe.read_ticket()))

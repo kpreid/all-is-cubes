@@ -86,6 +86,8 @@
     * `math::Aab::expand()` now takes `PositiveSign<f64>` instead of `f64` and cannot be used to shrink the box.
       Use `Aab::expand_or_shrink()` instead.
     * `universe::Universe` no longer implements `Default` and `Deserialize`; instead, `Box<Universe>` does.
+    * `universe::Universe::insert_anonymous()` now returns `StrongHandle` instead of `Handle`,
+      to help avoid unwanted garbage collection.
     * `universe::Universe::step()` is no longer responsible for light calculations and no longer takes a `Deadline` parameter.
       Callers should be updated to call `Universe::compute_outside_step()` in addition to `step()`, but may do so at a different time of their choice.
     * Universe members `TagDef` and `SoundDef` now use a shared generic transaction type `transaction::ValueTransaction`, replacing `tag::DefTransaction` and `sound::DefTransaction`.

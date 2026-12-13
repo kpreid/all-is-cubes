@@ -508,7 +508,7 @@ mod tests {
         let character = universe
             .insert(
                 "character".into(),
-                Character::spawn_default(universe.read_ticket(), space_handle.clone()).unwrap(),
+                Character::spawn_default(universe.read_ticket(), space_handle.to_weak()).unwrap(),
             )
             .unwrap();
         character_cell.set(Some(StrongHandle::new(character)));
@@ -524,7 +524,7 @@ mod tests {
                 RZERO,
             );
             assert_eq!((changed, world_flag.get_and_clear()), (true, true));
-            assert_eq!(world_source.get().as_ref(), Some(&space_handle));
+            assert_eq!(world_source.get().as_ref(), Some(space_handle.as_ref()));
         }
 
         // No redundant notification when world is present

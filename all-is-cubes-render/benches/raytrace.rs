@@ -40,9 +40,8 @@ impl TestData {
         space.mutate(universe.read_ticket(), |m| m.evaluate_light(1, drop));
 
         let space = universe.insert_anonymous(space);
-        let character = StrongHandle::from(
-            universe
-                .insert_anonymous(Character::spawn_default(universe.read_ticket(), space).unwrap()),
+        let character = universe.insert_anonymous(
+            Character::spawn_default(universe.read_ticket(), space.to_weak()).unwrap(),
         );
         Self {
             universe,

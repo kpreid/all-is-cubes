@@ -1700,11 +1700,10 @@ mod tests {
     async fn sound_forwarding_following_space_change() {
         // Create universe members
         let mut u = Universe::new();
-        let space1 = StrongHandle::new(u.insert_anonymous(Space::empty_positive(1, 1, 1)));
-        let space2 = StrongHandle::new(u.insert_anonymous(Space::empty_positive(1, 1, 1)));
-        let character = StrongHandle::new(u.insert_anonymous(
-            Character::spawn_default(u.read_ticket(), space1.to_weak()).unwrap(),
-        ));
+        let space1 = u.insert_anonymous(Space::empty_positive(1, 1, 1));
+        let space2 = u.insert_anonymous(Space::empty_positive(1, 1, 1));
+        let character = u
+            .insert_anonymous(Character::spawn_default(u.read_ticket(), space1.to_weak()).unwrap());
         let st = space::CubeTransaction::fluff(Fluff::Happened).at(Cube::ORIGIN);
 
         // Create session

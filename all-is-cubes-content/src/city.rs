@@ -595,7 +595,7 @@ fn place_one_exhibit(
                 },
                 vui::leaf_widget(Arc::new(widgets::Voxels::new(
                     bounds_for_info_voxels,
-                    universe.insert_anonymous(exhibit_info_space).into(),
+                    universe.insert_anonymous(exhibit_info_space),
                     info_resolution,
                     [block::SetAttribute::DisplayName(literal!("Exhibit Name")).into()],
                 ))),

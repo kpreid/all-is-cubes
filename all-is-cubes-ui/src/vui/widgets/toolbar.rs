@@ -382,7 +382,7 @@ mod tests {
     use all_is_cubes::math::Face;
     use all_is_cubes::space;
     use all_is_cubes::space::Space;
-    use all_is_cubes::universe::{StrongHandle, Universe, UniverseTransaction};
+    use all_is_cubes::universe::{Universe, UniverseTransaction};
     use all_is_cubes::util::yield_progress_for_testing;
     use std::vec;
 
@@ -395,9 +395,8 @@ mod tests {
         let space_for_character = universe.insert_anonymous(Space::empty_positive(1, 1, 1));
         let mut spawn = space_for_character.read(universe.read_ticket()).unwrap().spawn().clone();
         spawn.set_inventory(vec![inv::Slot::Empty]);
-        let character = StrongHandle::new(
-            universe.insert_anonymous(Character::spawn(&spawn, space_for_character)),
-        );
+        let character =
+            universe.insert_anonymous(Character::spawn(&spawn, space_for_character.to_weak()));
         let character_source = listen::constant(Some(character));
         let hud_blocks = Arc::new(
             HudBlocks::new(
@@ -432,7 +431,7 @@ mod tests {
         let space = widgets
             .to_space(universe.read_ticket(), space::Builder::default(), gravity)
             .unwrap();
-        let space_handle = StrongHandle::new(universe.insert_anonymous(space));
+        let space_handle = universe.insert_anonymous(space);
 
         // Step and observe that no panic ocurred
         vui::synchronize_widgets(

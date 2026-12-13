@@ -939,8 +939,8 @@ mod tests {
         let bounds2 = GridAab::from_lower_size([1, 0, 0], [2, 1, 1]);
         let space1 = universe.insert_anonymous(Space::builder(bounds1).build());
         let space2 = universe.insert_anonymous(Space::builder(bounds2).build());
-        let block1 = Block::builder().voxels_handle(R4, space1).build();
-        let block2 = Block::builder().voxels_handle(R4, space2).build();
+        let block1 = Block::builder().voxels_handle(R4, space1.to_weak()).build();
+        let block2 = Block::builder().voxels_handle(R4, space2.to_weak()).build();
 
         let union = GridAab::from_lower_size([0, 0, 0], [3, 1, 1]);
         let intersection = GridAab::from_lower_size([1, 0, 0], [1, 1, 1]);
@@ -1341,7 +1341,9 @@ mod tests {
                 .unwrap()
                 .build_into(universe);
             let base_block = Block::from(
-                universe.insert_anonymous(block::BlockDef::new(universe.read_ticket(), base_block)),
+                universe
+                    .insert_anonymous(block::BlockDef::new(universe.read_ticket(), base_block))
+                    .to_weak(),
             );
             let base_block_voxel_count = 64;
             let base_ev = base_block.evaluate(universe.read_ticket()).unwrap();

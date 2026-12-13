@@ -664,7 +664,7 @@ mod tests {
         let character = u
             .insert(
                 "c".into(),
-                Character::spawn_default(u.read_ticket(), space).unwrap(),
+                Character::spawn_default(u.read_ticket(), space.to_weak()).unwrap(),
             )
             .unwrap();
         let mut input = InputProcessor::new();
