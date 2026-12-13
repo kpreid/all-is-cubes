@@ -56,7 +56,8 @@ fn universe_debug_empty() {
 fn universe_debug_elements() {
     let mut u = Universe::new();
     u.insert("foo".into(), Space::empty_positive(1, 2, 3)).unwrap();
-    u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
+    let _anon =
+        universe::StrongHandle::from(u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR)));
     assert_eq!(
         format!("{u:?}"),
         "Universe { \
@@ -419,7 +420,8 @@ fn set_clock() {
 #[test]
 fn gc_explicit() {
     let mut u = Universe::new();
-    u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
+    // keeping this handle does *not* count for GC
+    let _handle = u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
     assert_eq!(1, u.iter_by_type::<BlockDef>().count());
     u.gc();
     assert_eq!(0, u.iter_by_type::<BlockDef>().count());
@@ -428,7 +430,8 @@ fn gc_explicit() {
 #[test]
 fn gc_implicit() {
     let mut u = Universe::new();
-    u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
+    // keeping this handle does *not* count for GC
+    let _anon = u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
     assert_eq!(1, u.iter_by_type::<BlockDef>().count());
     u.step(false, time::Deadline::Whenever);
     assert_eq!(0, u.iter_by_type::<BlockDef>().count());

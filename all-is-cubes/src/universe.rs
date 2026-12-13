@@ -402,6 +402,7 @@ impl Universe {
     // TODO: This should logically return `StrongHandle`, but that may be too disruptive.
     // For now, we live with "do something with this handle before the next step".
     #[expect(clippy::missing_panics_doc, reason = "all panics are bugs")]
+    #[must_use = "the insertion will be garbage-collected if no handle to it is kept"]
     pub fn insert_anonymous<T>(&mut self, value: T) -> Handle<T>
     where
         T: UniverseMember,

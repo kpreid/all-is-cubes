@@ -511,6 +511,7 @@ impl UniverseTransaction {
     /// These steps are combined together because anonymous insertion is special, in that it cannot
     /// fail to merge with the current state of the transaction, and it is a commonly needed
     /// operation.
+    #[must_use = "the insertion will be garbage-collected by the universe if no handle to it is kept"]
     pub fn insert_anonymous<T: UniverseMember>(&mut self, value: T) -> Handle<T> {
         let handle = Handle::new_pending(Name::Pending);
         self.anonymous_insertions.insert(
@@ -1289,7 +1290,7 @@ mod tests {
         // * a member-modifying part
         let mut transaction = SpaceTransaction::set_cube([0, 0, 0], None, Some(block)).bind(space);
         // * an anonymous insertion part
-        transaction.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
+        let _ = transaction.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
 
         println!("{transaction:#?}");
         pretty_assertions::assert_str_eq!(
