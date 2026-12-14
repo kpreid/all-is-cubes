@@ -1246,16 +1246,11 @@ pub(in crate::universe) trait HandlePtr {
 ///
 /// This `dyn`-compatible trait is implemented for all [`Handle`]s,
 /// to allow code to operate on `Handle<T>` without needing to be implemented for every `T`.
-//---
-// Note: In order for the `Any` supertrait to behave as expected, this trait must not be implemented
-// for any types other than `Handle<T>`. If we find a need for more implementations, the `Any`
-// supertrait must be replaced with an explicit conversion method to `&dyn Any`, or with enum-based
-// type erasure.
 #[allow(
     private_bounds,
     reason = "trait not meant for implementation outside the crate"
 )]
-pub trait ErasedHandle: HandlePtr + Any + fmt::Debug + Send + Sync + 'static {
+pub trait ErasedHandle: HandlePtr + fmt::Debug + Send + Sync + 'static {
     /// Same as [`Handle::name()`].
     fn name(&self) -> Name;
 
@@ -1270,6 +1265,17 @@ pub trait ErasedHandle: HandlePtr + Any + fmt::Debug + Send + Sync + 'static {
 
     /// Clone this into an owned `Handle<T>` wrapped in the [`AnyHandle`] enum.
     fn to_any_handle(&self) -> AnyHandle;
+
+    /// Returns a `dyn Any` whose concrete type is `Handle<T>`, for downcasting.
+    ///
+    /// Do not call this implementation detail directly; use the implementation
+    /// `impl<'a, T> TryFrom<&'a dyn ErasedHandle> for &'a Handle<T>`
+    /// via `try_from()` or `try_into()`.
+    ///
+    /// This function is used rather than simple coercion so that [`ErasedHandle`] may be
+    /// implemented for more types than just [`Handle`].
+    #[doc(hidden)]
+    fn as_any_of_handle(&self) -> &dyn Any;
 }
 
 impl<T> HandlePtr for Handle<T> {
@@ -1297,6 +1303,11 @@ impl<T: UniverseMember> ErasedHandle for Handle<T> {
 
     fn as_entity(&self, expected_universe: UniverseId) -> Result<ecs::Entity, HandleError> {
         Handle::as_entity(self, expected_universe)
+    }
+
+    #[doc(hidden)]
+    fn as_any_of_handle(&self) -> &dyn Any {
+        self // coerced
     }
 }
 
@@ -1342,7 +1353,7 @@ impl<'a, T: UniverseMember> TryFrom<&'a dyn ErasedHandle> for &'a Handle<T> {
     ///
     /// Returns an error if the handle points to some other type than `T`.
     fn try_from(handle: &'a dyn ErasedHandle) -> Result<Self, Self::Error> {
-        <dyn Any>::downcast_ref(handle).ok_or_else(|| TypeError {
+        <dyn Any>::downcast_ref(handle.as_any_of_handle()).ok_or_else(|| TypeError {
             name: handle.name(),
             actual_type: handle.handle_type(),
             expected_type: T::TYPE,
