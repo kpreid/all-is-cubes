@@ -250,7 +250,7 @@ impl ExportSet {
     }
 }
 
-impl<H: Into<universe::AnyHandle>> FromIterator<H> for ExportSet {
+impl<H: Into<universe::AnyStrongHandle>> FromIterator<H> for ExportSet {
     /// Creates an [`ExportSet`] from handles to be exported.
     ///
     /// # Panics

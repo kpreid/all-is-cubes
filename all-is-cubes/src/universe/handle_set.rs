@@ -1,9 +1,9 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::universe::{self, Handle, Universe};
+use crate::universe::{self, AnyStrongHandle, StrongHandle, Universe};
 
-/// A subset of the [`Handle`]s in one universe.
+/// A set of [`StrongHandle`]s from one universe.
 ///
 /// This structure is not currently publicly documented because it is a helper for
 /// `all_is_cubes_port::ExportSet` and doesn't play a role in the API itself.
@@ -14,13 +14,16 @@ pub struct HandleSet {
     ///
     /// * The handles must all belong to the same universe.
     /// * The handles’ names are the corresponding map keys.
-    handles: BTreeMap<universe::Name, universe::AnyHandle>,
+    handles: BTreeMap<universe::Name, AnyStrongHandle>,
 }
 
 impl HandleSet {
     pub fn all_of(universe: &Universe) -> Self {
         Self {
-            handles: universe.iter().map(|handle| (handle.name(), handle)).collect(),
+            handles: universe
+                .iter()
+                .map(|handle| (handle.name(), AnyStrongHandle::from(handle)))
+                .collect(),
         }
     }
 
@@ -32,12 +35,12 @@ impl HandleSet {
         self.handles.is_empty()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &universe::AnyHandle> {
+    pub fn iter(&self) -> impl Iterator<Item = &AnyStrongHandle> {
         self.handles.values()
     }
 
-    /// Removes every `Handle<T>` from this set and returns them.
-    pub fn extract_type<T: universe::UniverseMember>(&mut self) -> Vec<Handle<T>> {
+    /// Removes every `StrongHandle<T>` from this set and returns them.
+    pub fn extract_type<T: universe::UniverseMember>(&mut self) -> Vec<StrongHandle<T>> {
         self.handles
             .extract_if(.., |_, handle| handle.downcast_ref::<T>().is_ok())
             .map(|(_, handle)| handle.downcast::<T>().unwrap_or_else(|_| unreachable!()))
@@ -45,7 +48,7 @@ impl HandleSet {
     }
 }
 
-impl<H: Into<universe::AnyHandle>> FromIterator<H> for HandleSet {
+impl<H: Into<AnyStrongHandle>> FromIterator<H> for HandleSet {
     /// Creates a [`HandleSet`] from handles.
     ///
     /// # Panics

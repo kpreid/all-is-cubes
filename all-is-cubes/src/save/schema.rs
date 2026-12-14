@@ -40,7 +40,10 @@ use crate::{behavior, block, character, inv, op, sound, space, tag, universe};
 
 /// Placeholder type for when we want to serialize the *contents* of a `Handle`,
 /// without cloning or referencing those contents immediately.
-pub(crate) struct SerializeHandle<'t, T>(pub(crate) universe::ReadTicket<'t>, pub(crate) Handle<T>);
+pub(crate) struct SerializeHandle<'t, T: 'static>(
+    pub(crate) universe::ReadTicket<'t>,
+    pub(crate) universe::StrongHandle<T>,
+);
 
 //------------------------------------------------------------------------------------------------//
 // Schema corresponding to the `behavior` module

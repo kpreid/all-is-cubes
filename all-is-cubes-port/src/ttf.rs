@@ -34,7 +34,7 @@ pub(crate) fn export_ttf(
         .map(|handle| {
             // TODO: revise `export_separate_files` to not have to use the name twice
             Ok((
-                source.member_export_path(destination, &handle),
+                source.member_export_path(destination, &*handle),
                 (
                     handle.name(),
                     (handle.name(), handle.read(read_ticket)?.clone()),

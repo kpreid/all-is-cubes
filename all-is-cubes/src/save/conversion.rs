@@ -1101,7 +1101,7 @@ mod universe {
     use crate::block::BlockDef;
     use crate::save::schema::MemberEntrySer;
     use crate::universe::{
-        self, AnyHandle, Handle, HandleSet, Name, PartialUniverse, Universe, tl,
+        self, AnyStrongHandle, Handle, HandleSet, Name, PartialUniverse, Universe, tl,
     };
     use schema::{HandleSer, MemberDe, NameSer};
 
@@ -1114,10 +1114,10 @@ mod universe {
 
             let members = handles
                 .iter()
-                .map(|handle: &AnyHandle| {
+                .map(|handle: &AnyStrongHandle| {
                     let name = handle.name();
                     Ok(match handle {
-                        AnyHandle::BlockDef(member_handle) => MemberEntrySer {
+                        AnyStrongHandle::BlockDef(member_handle) => MemberEntrySer {
                             name,
                             value: schema::MemberSer::Block {
                                 value: read_handle_for_serialization(read_ticket, member_handle)?
@@ -1125,31 +1125,31 @@ mod universe {
                                     .clone(),
                             },
                         },
-                        AnyHandle::Character(member_handle) => MemberEntrySer {
+                        AnyStrongHandle::Character(member_handle) => MemberEntrySer {
                             name,
                             value: schema::MemberSer::Character {
                                 value: schema::SerializeHandle(read_ticket, member_handle.clone()),
                             },
                         },
-                        AnyHandle::FontDef(_) => {
+                        AnyStrongHandle::FontDef(_) => {
                             return Err(serde::ser::Error::custom(
                                 "saving fonts is not yet implemented",
                             ));
                         }
-                        AnyHandle::SoundDef(member_handle) => MemberEntrySer {
+                        AnyStrongHandle::SoundDef(member_handle) => MemberEntrySer {
                             name,
                             value: schema::MemberSer::Sound {
                                 value: read_handle_for_serialization(read_ticket, member_handle)?
                                     .clone(),
                             },
                         },
-                        AnyHandle::Space(member_handle) => MemberEntrySer {
+                        AnyStrongHandle::Space(member_handle) => MemberEntrySer {
                             name,
                             value: schema::MemberSer::Space {
                                 value: schema::SerializeHandle(read_ticket, member_handle.clone()),
                             },
                         },
-                        AnyHandle::TagDef(member_handle) => MemberEntrySer {
+                        AnyStrongHandle::TagDef(member_handle) => MemberEntrySer {
                             name,
                             value: schema::MemberSer::Tag {
                                 value: read_handle_for_serialization(read_ticket, member_handle)?

@@ -37,7 +37,7 @@ pub(crate) fn export_stl(
 
     for space in spaces {
         items.insert(
-            source.member_export_path(destination, &space),
+            source.member_export_path(destination, &*space),
             (
                 space.name(),
                 space_to_stl_triangles(&space.read(read_ticket)?),
@@ -52,7 +52,7 @@ pub(crate) fn export_stl(
             detail: crate::ExportErrorKind::Eval { error },
         })?;
         items.insert(
-            source.member_export_path(destination, &block_def),
+            source.member_export_path(destination, &*block_def),
             (block_def.name(), block_to_stl_triangles(&ev)),
         );
     }

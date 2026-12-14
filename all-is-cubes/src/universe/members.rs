@@ -956,6 +956,17 @@ where
     }
 }
 
+impl<T: UniverseMember> From<Handle<T>> for AnyStrongHandle {
+    fn from(handle: Handle<T>) -> Self {
+        AnyStrongHandle::from(StrongHandle::from(handle))
+    }
+}
+impl<T: UniverseMember> From<&Handle<T>> for AnyStrongHandle {
+    fn from(handle: &Handle<T>) -> Self {
+        AnyStrongHandle::from(StrongHandle::from(handle.clone()))
+    }
+}
+
 // -------------------------------------------------------------------------------------------------
 
 impl fmt::Debug for Type {
