@@ -1,7 +1,6 @@
 use alloc::format;
 use alloc::string::ToString;
 use alloc::vec::Vec;
-use core::any::TypeId;
 
 use futures_util::FutureExt as _;
 use indoc::indoc;
@@ -125,16 +124,16 @@ fn get_any() {
     assert!(u.get_any(&"nonexistent".into()).is_none());
 
     assert_eq!(
-        u.get_any(&"test_block".into()).unwrap().type_id(),
-        TypeId::of::<Handle<BlockDef>>()
+        u.get_any(&"test_block".into()).unwrap().handle_type(),
+        universe::Type::BlockDef
     );
     assert_eq!(
-        u.get_any(&"test_space".into()).unwrap().type_id(),
-        TypeId::of::<Handle<Space>>()
+        u.get_any(&"test_space".into()).unwrap().handle_type(),
+        universe::Type::Space
     );
     assert_eq!(
-        u.get_any(&"test_char".into()).unwrap().type_id(),
-        TypeId::of::<Handle<Character>>()
+        u.get_any(&"test_char".into()).unwrap().handle_type(),
+        universe::Type::Character
     );
 }
 
