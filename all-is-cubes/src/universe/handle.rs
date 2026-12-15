@@ -1130,6 +1130,7 @@ pub enum GoneReason {
 /// A [`StrongHandle`] should never be stored within a [`Universe`], as this will defeat
 /// garbage collection. Accordingly, it does not implement [`VisitHandles`].
 #[derive(Debug)]
+#[must_use = "a StrongHandle is not useful if immediately dropped"]
 pub struct StrongHandle<T: UniverseMember>(Handle<T>);
 
 impl<T: UniverseMember> StrongHandle<T> {
