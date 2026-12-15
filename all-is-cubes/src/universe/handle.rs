@@ -1268,9 +1268,8 @@ pub trait ErasedHandle: HandlePtr + fmt::Debug + Send + Sync + 'static {
 
     /// Returns a `dyn Any` whose concrete type is `Handle<T>`, for downcasting.
     ///
-    /// Do not call this implementation detail directly; use the implementation
-    /// `impl<'a, T> TryFrom<&'a dyn ErasedHandle> for &'a Handle<T>`
-    /// via `try_from()` or `try_into()`.
+    /// Do not call this implementation detail directly; use the [`TryFrom`] implementations
+    /// that are available.
     ///
     /// This function is used rather than simple coercion so that [`ErasedHandle`] may be
     /// implemented for more types than just [`Handle`].
@@ -1279,6 +1278,12 @@ pub trait ErasedHandle: HandlePtr + fmt::Debug + Send + Sync + 'static {
 }
 
 impl<T> HandlePtr for Handle<T> {
+    fn as_erased_shared_pointer(&self) -> *const () {
+        Arc::as_ptr(&self.inner).cast::<()>()
+    }
+}
+
+impl<T: UniverseMember> HandlePtr for StrongHandle<T> {
     fn as_erased_shared_pointer(&self) -> *const () {
         Arc::as_ptr(&self.inner).cast::<()>()
     }
@@ -1308,6 +1313,62 @@ impl<T: UniverseMember> ErasedHandle for Handle<T> {
     #[doc(hidden)]
     fn as_any_of_handle(&self) -> &dyn Any {
         self // coerced
+    }
+}
+
+impl<T: UniverseMember> ErasedHandle for StrongHandle<T> {
+    fn name(&self) -> Name {
+        Handle::name(self)
+    }
+
+    fn handle_type(&self) -> Type {
+        T::TYPE
+    }
+
+    fn universe_id(&self) -> Option<UniverseId> {
+        Handle::universe_id(self)
+    }
+
+    fn to_any_handle(&self) -> AnyHandle {
+        self.0.to_any_handle()
+    }
+
+    fn as_entity(&self, expected_universe: UniverseId) -> Result<ecs::Entity, HandleError> {
+        Handle::as_entity(self, expected_universe)
+    }
+
+    #[doc(hidden)]
+    fn as_any_of_handle(&self) -> &dyn Any {
+        &self.0 // coerce the contained Handle
+    }
+}
+
+impl ErasedHandle for AnyHandle {
+    // All methods delegated through deref to `dyn ErasedHandle`.
+
+    fn name(&self) -> Name {
+        <dyn ErasedHandle as ErasedHandle>::name(&**self)
+    }
+
+    fn handle_type(&self) -> Type {
+        <dyn ErasedHandle as ErasedHandle>::handle_type(&**self)
+    }
+
+    fn universe_id(&self) -> Option<UniverseId> {
+        <dyn ErasedHandle as ErasedHandle>::universe_id(&**self)
+    }
+
+    fn to_any_handle(&self) -> AnyHandle {
+        self.clone()
+    }
+
+    fn as_entity(&self, expected_universe: UniverseId) -> Result<ecs::Entity, HandleError> {
+        <dyn ErasedHandle as ErasedHandle>::as_entity(&**self, expected_universe)
+    }
+
+    #[doc(hidden)]
+    fn as_any_of_handle(&self) -> &dyn Any {
+        <dyn ErasedHandle as ErasedHandle>::as_any_of_handle(&**self)
     }
 }
 
