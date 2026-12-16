@@ -169,6 +169,8 @@ impl crate::glue::Window for WinAndState {
     }
 }
 
+// -------------------------------------------------------------------------------------------------
+
 /// Run `winit` event loop, using [`RendererToWinit`] to perform rendering.
 ///
 /// Might not return but exit the process instead.
@@ -492,7 +494,7 @@ fn handle_window_event(
                 dsession.window.window.scale_factor(),
                 physical_size,
             ));
-            dsession.renderer.refresh_display_hdr_info();
+            sync_display_properties(dsession);
         }
         WindowEvent::ScaleFactorChanged {
             scale_factor,
@@ -502,21 +504,21 @@ fn handle_window_event(
                 scale_factor,
                 dsession.window.window.inner_size(),
             ));
-            dsession.renderer.refresh_display_hdr_info();
+            sync_display_properties(dsession);
         }
         WindowEvent::Focused(has_focus) => {
             input_processor.key_focus(has_focus);
-            dsession.renderer.refresh_display_hdr_info();
+            sync_display_properties(dsession);
         }
         WindowEvent::Occluded(occluded) => {
             dsession.window.occluded = occluded;
-            dsession.renderer.refresh_display_hdr_info();
+            sync_display_properties(dsession);
             if !occluded {
                 dsession.window.window.request_redraw();
             }
         }
         WindowEvent::Moved(_) => {
-            dsession.renderer.refresh_display_hdr_info();
+            sync_display_properties(dsession);
         }
 
         // File drop
@@ -542,6 +544,8 @@ fn handle_window_event(
     }
 }
 
+// -------------------------------------------------------------------------------------------------
+
 fn redraw(renderer: &mut SurfaceRenderer, session: &Session, window: &Window) {
     let frame_budget = FrameBudget::from_frame_period(
         match window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
@@ -560,4 +564,9 @@ fn redraw(renderer: &mut SurfaceRenderer, session: &Session, window: &Window) {
             || window.pre_present_notify(),
         )
         .unwrap();
+}
+
+/// Update our knowledge of the display (monitor, in winit terms).
+fn sync_display_properties(dsession: &mut DesktopSession<SurfaceRenderer, WinAndState>) {
+    dsession.renderer.refresh_display_hdr_info();
 }
