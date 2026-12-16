@@ -109,20 +109,33 @@ impl FrameClock {
     ///
     /// [`FrameClock::advance_to()`] must have previously been called to give an absolute
     /// time reference.
+    ///
+    /// Note: Currently, this does not take into account [`FrameClock::frame_period`];
+    /// it is limited to the same considerations as [`FrameClock::should_draw()`] is.
     pub fn next_step_or_draw_time(&self) -> Option<Instant> {
         Some(self.last_absolute_time? + self.step_length())
     }
 
-    /// Indicates whether a new frame should be drawn, given the amount of time that this
-    /// [`FrameClock`] has been informed has passed.
+    /// Indicates whether a new frame should be drawn to display the results of the most recent
+    /// step.
     ///
-    /// When a frame *is* drawn, [`FrameClock::did_draw`]] must be called; otherwise, this
+    /// Note that this is not capable of taking into account any [`RenderOffset`] or rendering
+    /// options changes; it is only suitable for rendering one frame per step.
+    //
+    // TODO: Fix that, but we’ll need new state tracking to achieve that. (It might not live
+    // in FrameClock at all.) When we do, `next_step_or_draw_time` will need to match.
+    ///
+    /// When a frame *is* drawn, [`FrameClock::did_draw()`] must be called; otherwise, this
     /// will always return true.
     pub fn should_draw(&self) -> bool {
         self.render_dirty
     }
 
     /// Informs the [`FrameClock`] that a frame was just drawn.
+    ///
+    /// This should be called immediately after the graphics device has accepted the frame data
+    /// or commands and no further work (by the part of the system which is making use of this
+    /// [`FrameClock`] to schedule work) is needed.
     pub fn did_draw(&mut self) {
         self.render_dirty = false;
         self.draw_fps_counter.record_frame();
