@@ -45,8 +45,8 @@ mod ecs_details;
 use ecs_details::NameMap;
 pub use ecs_details::PubliclyMutableComponent;
 pub(crate) use ecs_details::{
-    CurrentStep, InfoCollector, Membership, OutsideStepInfoCollector, QueryStateBundle, StepInput,
-    step_is_not_paused,
+    ComputeInput, CurrentCompute, CurrentStep, InfoCollector, Membership, OutsideStepInfoCollector,
+    QueryStateBundle, StepInput, step_is_not_paused,
 };
 
 mod ephemeral;
@@ -194,15 +194,15 @@ impl Universe {
             world.init_resource::<ecs::Schedules>();
             world.init_resource::<NameMap>();
             world.init_resource::<CurrentStep>();
+            world.init_resource::<CurrentCompute>();
             world.register_component::<Membership>();
             Self::register_all_member_components(&mut world);
             InfoCollector::<BlockDefStepInfo>::register(&mut world);
             InfoCollector::<BodyStepInfo>::register(&mut world);
 
             // Register things that are user-visible state of the universe.
-            // When new such resources are added, also mention them in the documentation when
+            // When new such resources are added, also mention them in the type documentation when
             // they aren’t just implementation details.
-            // TODO: allow configuring nondefault clock schedules
             world.insert_resource(time::Clock::new(time::TickSchedule::per_second(60), 0));
             world.insert_resource(id);
 
@@ -393,6 +393,11 @@ impl Universe {
     /// It should be set so as to avoid missing outside deadlines such as rendering the next
     /// frame. Simulations not synchronized with real time may use [`time::Deadline::Whenever`].
     pub fn compute_outside_step(&mut self, deadline: time::Deadline) -> ComputeInfo {
+        self.world.run_schedule(time::schedule::BeforeComputeReset);
+
+        let compute_input = ComputeInput { deadline };
+        self.world.resource_mut::<CurrentCompute>().0 = Some(compute_input.clone());
+
         // If we would GC, then now’s a good time to do it; step() will also GC but we should
         // take the load off it if we can.
         //
@@ -400,14 +405,12 @@ impl Universe {
         // we’re out of the intended usage space anyway.
         gc::gc_if_requested(&mut self.world);
 
-        // TODO: We could run some block evaluations, but we would need to avoid applying them
-        // to avoid introducing simulation nondeterminism.
+        self.world.run_schedule(time::schedule::Compute);
 
         let light = self
             .world
-            .run_system_cached_with(space::step::update_light_system, deadline)
-            .err_is_unreachable();
-
+            .resource_mut::<OutsideStepInfoCollector<LightUpdatesInfo>>()
+            .finish_single_session_collection();
         ComputeInfo { light }
     }
 

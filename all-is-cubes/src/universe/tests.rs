@@ -436,6 +436,12 @@ fn gc_implicit() {
     assert_eq!(0, u.iter_by_type::<BlockDef>().count());
 }
 
+#[test]
+fn compute_without_step_succeeds() {
+    let mut u = Universe::new();
+    u.compute_outside_step(time::Deadline::Whenever);
+}
+
 /// Named members are considered garbage-collection roots and do not get automatically
 /// deleted.
 #[test]

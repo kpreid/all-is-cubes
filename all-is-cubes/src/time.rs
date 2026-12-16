@@ -334,6 +334,8 @@ impl fmt::Debug for Clock {
 /// TODO(ecs): We are probably using `ScheduleLabel`s for some things that should actually be
 /// `SystemSet`s to allow more parallelism.
 pub(crate) mod schedule {
+    #[cfg(doc)]
+    use crate::universe::Universe;
     use bevy_ecs::schedule::ScheduleLabel;
 
     /// Schedule label for systems executed before any of the actual simulation logic.
@@ -371,6 +373,16 @@ pub(crate) mod schedule {
     // /// This is intended for use strictly by [`Universe`] internal bookkeeping.
     // #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, ScheduleLabel)]
     // pub(crate) struct AfterStepReset;
+
+    /// Schedule label for systems executed at the beginning of
+    /// [`Universe::compute_outside_step()`].
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, ScheduleLabel)]
+    pub(crate) struct BeforeComputeReset;
+
+    /// Schedule label for systems executed at the beginning of
+    /// [`Universe::compute_outside_step()`].
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, ScheduleLabel)]
+    pub(crate) struct Compute;
 }
 
 // -------------------------------------------------------------------------------------------------

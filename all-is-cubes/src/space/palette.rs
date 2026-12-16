@@ -795,6 +795,10 @@ pub(super) fn add_palette_systems(world: &mut ecs::World) {
             // but *is* detectable as behavior inside the simulation.
             .after(block::BlockDefUpdateSet),
     );
+
+    // TODO: We could run some block evaluations in the Compute schedule, but we would need to
+    // avoid applying them to avoid introducing simulation nondeterminism. Can we just
+    // call `update_palette_phase_1` and skip `update_palette_phase_2`, or would that break?
 }
 
 /// When updating spaces' palettes, this temporarily stores the new block evaluations.

@@ -63,6 +63,7 @@ pub(crate) fn add_space_systems(world: &mut ecs::World) {
         ))
         .in_set(SpaceUpdateSet),
     );
+    schedules.add_systems(time::schedule::Compute, update_light_system);
 
     palette::add_palette_systems(world);
 }
@@ -83,7 +84,7 @@ pub(crate) fn collect_space_step_info(
         cube_ticks: count,
         cube_time: time,
         behaviors: behaviors.finish_collection(),
-        light: light.finish_collection(),
+        light: light.finish_step_collection(),
     }
 }
 
@@ -328,13 +329,14 @@ pub(crate) fn execute_tick_actions_system(
 }
 
 pub(crate) fn update_light_system(
-    deadline: ecs::In<time::Deadline>,
+    current_compute: ecs::Res<universe::CurrentCompute>,
     lex: rg::LogExecution,
     mut info_collector: ecs::ResMut<OutsideStepInfoCollector<LightUpdatesInfo>>,
     mut spaces_query: ecs::Query<(&Palette, &mut LightStorage, &mut Contents, &Notifiers)>,
-) -> LightUpdatesInfo {
+) -> ecs::Result {
     let _lex = lex.name("light", "-");
-    let available_time: Option<Duration> = deadline.remaining_since(Instant::now());
+    let available_time: Option<Duration> =
+        current_compute.get()?.deadline.remaining_since(Instant::now());
 
     let total_info = cfg_select! {
         feature = "auto-threads" => {{
@@ -394,12 +396,9 @@ pub(crate) fn update_light_system(
         }}
     };
 
-    // Note that this system does not run in the `Step` schedule, so this info will accumulate
-    // and not be collected until a step does occur. That’s on purpose, so that each
-    // `UniverseStepInfo` includes all the light updates done outside it.
     info_collector.record(total_info);
 
-    total_info
+    Ok(())
 }
 
 pub(crate) fn step_behaviors_system(

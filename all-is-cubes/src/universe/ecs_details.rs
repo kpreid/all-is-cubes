@@ -215,11 +215,27 @@ pub trait PubliclyMutableComponent<O> {}
 #[derive(Default, ecs::Resource)]
 pub(crate) struct CurrentStep(pub Option<StepInput>);
 
+/// Resource which contains information about the current [`Universe::compute_outside_step()`]
+/// being executed.
+//---
+#[derive(Default, ecs::Resource)]
+pub(crate) struct CurrentCompute(pub Option<ComputeInput>);
+
 impl CurrentStep {
     pub(crate) fn get(&self) -> Result<&StepInput, ecs::BevyError> {
         self.0.as_ref().ok_or_else(|| {
             ecs::BevyError::from(Box::<dyn core::error::Error + Send + Sync>::from(
-                "attempted to get current Tick when there is no step in progress",
+                "attempted to get current `StepInput` outside of step()",
+            ))
+        })
+    }
+}
+
+impl CurrentCompute {
+    pub(crate) fn get(&self) -> Result<&ComputeInput, ecs::BevyError> {
+        self.0.as_ref().ok_or_else(|| {
+            ecs::BevyError::from(Box::<dyn core::error::Error + Send + Sync>::from(
+                "attempted to get current `ComputeInput` outside of compute_outside_step()",
             ))
         })
     }
@@ -239,6 +255,12 @@ pub(crate) fn step_is_not_paused(current_step: ecs::Res<'_, CurrentStep>) -> boo
 pub(crate) struct StepInput {
     /// The current tick, which describes what span of time is passing.
     pub tick: time::Tick,
+}
+
+#[derive(Clone)]
+#[non_exhaustive]
+pub(crate) struct ComputeInput {
+    pub deadline: time::Deadline,
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -262,13 +284,15 @@ pub(crate) struct InfoCollector<Val, Tag: ?Sized = ()> {
 /// Resource used for gathering and summing `Info` structs (counters, timings, averages)
 /// outside of universe stepping.
 ///
-/// This is similar to [`InfoCollector`] but is used collect information from the inverse
-/// period: only when the step is not happening.
-/// (Unlike [`InfoCollector`], it does not check for times it should not be called.)
-/// In practice, this is information from when [`Universe::compute_outside_step()`] is running.
+/// This is similar to [`InfoCollector`] collects from [`Universe::compute_outside_step()`] instead.
+/// It also maintains a subtotal of all information since the last [`Universe::step()`] for
+/// incorporation into that step’s info.
 #[derive(Clone, Copy, Debug, ecs::Resource)]
 pub(crate) struct OutsideStepInfoCollector<Val, Tag: ?Sized = ()> {
-    value: Val,
+    /// Collection since the last `step()`.
+    between_steps: Val,
+    /// Collection within a single `compute_outside_step()`.
+    single_compute: Option<Val>,
     _phantom: PhantomData<fn(Tag) -> Tag>, // invariant but not owning
 }
 
@@ -308,23 +332,41 @@ where
 
 impl<Val, Tag> OutsideStepInfoCollector<Val, Tag>
 where
-    Val: Default + ops::AddAssign + Send + Sync + 'static,
+    Val: Default + ops::AddAssign + Copy + Send + Sync + 'static,
     Tag: ?Sized + 'static,
 {
     /// Add the resource and necessary systems.
     pub(crate) fn register(world: &mut ecs::World) {
         world.insert_resource(Self {
-            value: Val::default(),
+            between_steps: Val::default(),
+            single_compute: None,
             _phantom: PhantomData,
         });
+        let mut schedules = world.resource_mut::<ecs::Schedules>();
+        schedules.add_systems(
+            time::schedule::BeforeComputeReset,
+            |mut collector: ecs::ResMut<Self>| {
+                collector.single_compute = Some(Val::default());
+            },
+        );
     }
 
     pub fn record(&mut self, addition: Val) {
-        self.value += addition;
+        let single_compute = self.single_compute.as_mut().expect(
+            "cannot call OutsideStepInfoCollector::record() while  not in compute_outside_step()",
+        );
+
+        *single_compute += addition;
+        self.between_steps += addition;
     }
 
-    pub fn finish_collection(&mut self) -> Val {
-        mem::take(&mut self.value)
+    pub fn finish_step_collection(&mut self) -> Val {
+        mem::take(&mut self.between_steps)
+    }
+    pub fn finish_single_session_collection(&mut self) -> Val {
+        self.single_compute.take().expect(
+            "cannot call OutsideStepInfoCollector::take() while not in compute_outside_step()",
+        )
     }
 }
 
