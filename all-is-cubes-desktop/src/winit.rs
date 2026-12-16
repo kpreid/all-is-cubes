@@ -1,4 +1,4 @@
-//! Glue between [`all_is_cubes`], [`winit`], and `winit`-compatible renderers.
+//! Glue between [`all_is_cubes`], [`all_is_cubes_gpu::SurfaceRenderer`], and[`winit`].
 
 use std::mem;
 use std::sync::Arc;
@@ -11,8 +11,7 @@ use winit::window::{CursorGrabMode, Window};
 
 use all_is_cubes::euclid::{Point2D, Size2D};
 use all_is_cubes_gpu::{FrameBudget, SurfaceRenderer};
-use all_is_cubes_render::camera::{self, StandardCameras};
-
+use all_is_cubes_render::camera;
 use all_is_cubes_ui::apps::InputProcessor;
 
 use crate::glue::winit::{
@@ -22,9 +21,11 @@ use crate::glue::winit::{
 use crate::session::DesktopSession;
 use crate::{Session, choose_graphical_window_size};
 
+// -------------------------------------------------------------------------------------------------
+
 /// Wrapper for [`::winit::window::Window`] that carries the extra state we need to track.
 ///
-/// TODO: give this a better name.
+/// TODO: give this a better name or refactor so that it has a better place.
 #[derive(Debug)]
 pub struct WinAndState {
     /// The underlying window.
@@ -172,8 +173,8 @@ impl crate::glue::Window for WinAndState {
 ///
 /// Might not return but exit the process instead.
 #[expect(clippy::module_name_repetitions)] // TODO: rename?
-pub fn winit_main_loop_and_init<Ren: RendererToWinit + 'static>(
-    dsession_fn: SessionFn<Ren>,
+pub fn winit_main_loop_and_init(
+    dsession_fn: SessionFn,
     inner_params: crate::InnerMainParams,
 ) -> Result<(), anyhow::Error> {
     let event_loop = winit::event_loop::EventLoop::new()?;
@@ -242,7 +243,11 @@ pub async fn create_winit_wgpu_desktop_session(
     // that lets us draw to invisible windows.
     // (However, it's not perfect, because the renderer won't necessarily finish its work
     // in one frame; perhaps we should ask it to stretch its frame budget.)
-    dsession.renderer.redraw(&dsession.session, &dsession.window.window);
+    redraw(
+        &mut dsession.renderer,
+        &dsession.session,
+        &dsession.window.window,
+    );
     // Now that the window has proper contents (if possible), make it visible.
     dsession.window.window.set_visible(true);
 
@@ -255,20 +260,20 @@ pub async fn create_winit_wgpu_desktop_session(
     Ok(dsession)
 }
 
-type SessionFn<Ren> = Box<
+type SessionFn = Box<
     dyn FnOnce(
         &crate::InnerMainParams,
         &ActiveEventLoop,
-    ) -> Result<DesktopSession<Ren, WinAndState>, anyhow::Error>,
+    ) -> Result<DesktopSession<SurfaceRenderer, WinAndState>, anyhow::Error>,
 >;
 
-struct Handler<Ren> {
+struct Handler {
     loop_start_time: Instant,
-    startup_params: Option<(crate::InnerMainParams, SessionFn<Ren>)>,
-    dsession: Option<DesktopSession<Ren, WinAndState>>,
+    startup_params: Option<(crate::InnerMainParams, SessionFn)>,
+    dsession: Option<DesktopSession<SurfaceRenderer, WinAndState>>,
 }
 
-impl<Ren: RendererToWinit> winit::application::ApplicationHandler for Handler<Ren> {
+impl winit::application::ApplicationHandler for Handler {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if let Some((inner_params, dsession_fn)) = self.startup_params.take() {
             // “It’s recommended that applications should only initialize their graphics context
@@ -381,9 +386,9 @@ impl<Ren: RendererToWinit> winit::application::ApplicationHandler for Handler<Re
 ///
 /// This is separated from [`winit_main_loop`] for the sake of readability (more overall structure
 /// fitting on the screen).
-fn handle_window_event<Ren: RendererToWinit>(
+fn handle_window_event(
     event: WindowEvent,
-    dsession: &mut DesktopSession<Ren, WinAndState>,
+    dsession: &mut DesktopSession<SurfaceRenderer, WinAndState>,
     loop_start_time: Instant,
 ) {
     let input_processor = &mut dsession.session.input_processor;
@@ -398,14 +403,21 @@ fn handle_window_event<Ren: RendererToWinit>(
                 return;
             }
 
-            dsession.renderer.update_world_camera(&dsession.session);
+            dsession.renderer.update_world_camera(
+                dsession.session.read_tickets(),
+                dsession.session.frame_clock.render_offset(),
+            );
             dsession.session.update_cursor(dsession.renderer.cameras());
             dsession
                 .window
                 .window
                 .set_cursor(cursor_icon_to_winit(dsession.session.cursor_icon()));
 
-            dsession.renderer.redraw(&dsession.session, &dsession.window.window);
+            redraw(
+                &mut dsession.renderer,
+                &dsession.session,
+                &dsession.window.window,
+            );
 
             dsession.session.frame_clock.did_draw();
 
@@ -530,51 +542,22 @@ fn handle_window_event<Ren: RendererToWinit>(
     }
 }
 
-/// TODO: Give this a better name and definition.
-/// Or remove it entirely since we no longer have multiple renderers targeting winit windows.
-#[doc(hidden)]
-#[expect(clippy::module_name_repetitions)]
-pub trait RendererToWinit: crate::glue::Renderer + 'static {
-    #[doc(hidden)]
-    fn update_world_camera(&mut self, session: &Session);
-    #[doc(hidden)]
-    fn cameras(&self) -> &StandardCameras;
-    #[doc(hidden)]
-    fn redraw(&mut self, session: &Session, window: &Window);
-    #[doc(hidden)]
-    fn refresh_display_hdr_info(&mut self);
-}
+fn redraw(renderer: &mut SurfaceRenderer, session: &Session, window: &Window) {
+    let frame_budget = FrameBudget::from_frame_period(
+        match window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
+            Some(mhz) => Duration::from_secs_f32(1000.0 / mhz as f32),
+            None => Duration::from_millis(16), // assume ~60 Hz
+        },
+    );
 
-impl RendererToWinit for SurfaceRenderer {
-    fn update_world_camera(&mut self, session: &Session) {
-        self.update_world_camera(session.read_tickets(), session.frame_clock.render_offset())
-    }
-
-    fn cameras(&self) -> &StandardCameras {
-        self.cameras()
-    }
-
-    fn redraw(&mut self, session: &Session, window: &Window) {
-        let frame_budget = FrameBudget::from_frame_period(
-            match window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
-                Some(mhz) => Duration::from_secs_f32(1000.0 / mhz as f32),
-                None => Duration::from_millis(16), // assume ~60 Hz
-            },
-        );
-
-        let _info = self
-            .render_frame(
-                session.read_tickets(),
-                session.cursor_result(),
-                &frame_budget,
-                session.frame_clock.render_offset(),
-                |render_info| format!("{}", session.info_text(render_info)),
-                || window.pre_present_notify(),
-            )
-            .unwrap();
-    }
-
-    fn refresh_display_hdr_info(&mut self) {
-        self.refresh_display_hdr_info(); // calling inherent method
-    }
+    let _info = renderer
+        .render_frame(
+            session.read_tickets(),
+            session.cursor_result(),
+            &frame_budget,
+            session.frame_clock.render_offset(),
+            |render_info| format!("{}", session.info_text(render_info)),
+            || window.pre_present_notify(),
+        )
+        .unwrap();
 }
