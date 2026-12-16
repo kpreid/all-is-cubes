@@ -19,6 +19,12 @@ pub struct FrameClock {
     accumulated_step_time: Duration,
 
     draw_fps_counter: FpsCounter,
+
+    /// Nominal period between rendered frames (e.g. 1/(60 Hz)), if known.
+    ///
+    /// This value should be set by the code responsible for communicating with the display,
+    /// and read by code which needs to decide how long to compute or when to begin rendering.
+    pub frame_period: Option<Duration>,
 }
 
 impl FrameClock {
@@ -37,6 +43,7 @@ impl FrameClock {
             render_dirty: true,
             accumulated_step_time: Duration::ZERO,
             draw_fps_counter: FpsCounter::default(),
+            frame_period: None,
         }
     }
 
