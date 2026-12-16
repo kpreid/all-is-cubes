@@ -546,12 +546,11 @@ fn handle_window_event(
 
 // -------------------------------------------------------------------------------------------------
 
+const FALLBACK_FRAME_PERIOD: Duration = Duration::from_millis(16); // assume ~60 Hz
+
 fn redraw(renderer: &mut SurfaceRenderer, session: &Session, window: &Window) {
     let frame_budget = FrameBudget::from_frame_period(
-        match window.current_monitor().and_then(|m| m.refresh_rate_millihertz()) {
-            Some(mhz) => Duration::from_secs_f32(1000.0 / mhz as f32),
-            None => Duration::from_millis(16), // assume ~60 Hz
-        },
+        session.frame_clock.frame_period.unwrap_or(FALLBACK_FRAME_PERIOD),
     );
 
     let _info = renderer
@@ -569,4 +568,11 @@ fn redraw(renderer: &mut SurfaceRenderer, session: &Session, window: &Window) {
 /// Update our knowledge of the display (monitor, in winit terms).
 fn sync_display_properties(dsession: &mut DesktopSession<SurfaceRenderer, WinAndState>) {
     dsession.renderer.refresh_display_hdr_info();
+
+    dsession.session.frame_clock.frame_period = dsession
+        .window
+        .window
+        .current_monitor()
+        .and_then(|m| m.refresh_rate_millihertz())
+        .map(|mhz| Duration::from_secs_f32(1000.0 / mhz as f32));
 }
