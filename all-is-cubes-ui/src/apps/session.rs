@@ -435,24 +435,6 @@ impl Session {
                     info += ui.step(ui_tick, shuttle.game_universe.read_ticket());
                 }
 
-                // TODO(time-budget): better timing policy that explicitly trades off with time spent
-                // on rendering, event handling, etc.
-                // (That policy should probably live in `frame_clock`.)
-                // TODO(time-budget): give UI a time that reflects how much time it needs, rather
-                // than arbitrarily partitioning the delta_t
-                let compute_start_time = time::Instant::now();
-                let dt = game_tick.delta_t_duration();
-                let deadlines = Layers {
-                    world: time::Deadline::At(compute_start_time + dt / 2),
-                    ui: time::Deadline::At(compute_start_time + dt / 2 + dt / 4),
-                };
-
-                // TODO: set up to split this across threads
-                shuttle.game_universe.compute_outside_step(deadlines.world);
-                if let Some(ui) = &mut shuttle.ui {
-                    ui.compute_outside_step(deadlines.ui);
-                }
-
                 if LOG_FIRST_FRAMES && self.tick_counter_for_logging <= 10 {
                     self.tick_counter_for_logging = self.tick_counter_for_logging.saturating_add(1);
                     log::debug!(
@@ -476,6 +458,37 @@ impl Session {
                 self.process_control_messages_and_stuff();
             }
         }
+
+        // Perform non-step computations, even if it isn't time to step
+        {
+            let shuttle = self.shuttle.as_mut().expect(SHUTTLE_PANIC_MSG);
+
+            // TODO(time-budget): better timing policy that explicitly trades off with time spent
+            // on rendering, event handling, etc.
+            // (That policy should probably live in `frame_clock`.)
+            // TODO(time-budget): give UI a time that reflects how much time it needs, rather
+            // than arbitrarily partitioning the delta_t
+            let compute_deadlines = {
+                let compute_start_time = time::Instant::now();
+
+                let mut period = shuttle.game_universe.clock().schedule().delta_t();
+                if let Some(frame_period) = self.frame_clock.frame_period {
+                    period = period.min(frame_period);
+                }
+
+                Layers {
+                    world: time::Deadline::At(compute_start_time + period / 2),
+                    ui: time::Deadline::At(compute_start_time + period / 2 + period / 4),
+                }
+            };
+
+            // TODO: set up to split this across threads
+            shuttle.game_universe.compute_outside_step(compute_deadlines.world);
+            if let Some(ui) = &mut shuttle.ui {
+                ui.compute_outside_step(compute_deadlines.ui);
+            }
+        }
+
         step_result
     }
 
@@ -1668,11 +1681,11 @@ mod tests {
     async fn sound_forwarding_following_space_change() {
         // Create universe members
         let mut u = Universe::new();
-        let space1 = u.insert_anonymous(Space::empty_positive(1, 1, 1));
-        let space2 = u.insert_anonymous(Space::empty_positive(1, 1, 1));
-        let character = StrongHandle::from(
-            u.insert_anonymous(Character::spawn_default(u.read_ticket(), space1.clone()).unwrap()),
-        );
+        let space1 = StrongHandle::new(u.insert_anonymous(Space::empty_positive(1, 1, 1)));
+        let space2 = StrongHandle::new(u.insert_anonymous(Space::empty_positive(1, 1, 1)));
+        let character = StrongHandle::new(u.insert_anonymous(
+            Character::spawn_default(u.read_ticket(), space1.to_weak()).unwrap(),
+        ));
         let st = space::CubeTransaction::fluff(Fluff::Happened).at(Cube::ORIGIN);
 
         // Create session
@@ -1694,7 +1707,7 @@ mod tests {
             .universe_mut()
             .execute_1(
                 &character,
-                CharacterTransaction::move_to_space(space2.clone()),
+                CharacterTransaction::move_to_space(space2.to_weak()),
             )
             .unwrap();
         session.maybe_step_universe();
