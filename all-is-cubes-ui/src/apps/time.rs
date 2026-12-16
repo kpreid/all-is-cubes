@@ -69,8 +69,7 @@ impl FrameClock {
 impl FrameClock {
     /// Advance the clock using a source of absolute time.
     ///
-    /// This cannot be meaningfully used in combination with
-    /// [`FrameClock::request_frame()`] or [`FrameClock::advance_by()`].
+    /// This cannot be meaningfully used in combination with [`FrameClock::advance_by()`].
     pub fn advance_to(&mut self, instant: Instant) {
         if let Some(last_absolute_time) = self.last_absolute_time {
             let delta = instant.saturating_duration_since(last_absolute_time);
@@ -84,24 +83,6 @@ impl FrameClock {
     pub fn advance_by(&mut self, duration: Duration) {
         self.accumulated_step_time += duration;
         self.cap_step_time();
-    }
-
-    /// Reacts to a callback from the environment requesting drawing a frame ASAP if
-    /// we're going to (i.e. `requestAnimationFrame` on the web). Drives the simulation
-    /// clock based on this input (it will not advance if no requests are made).
-    ///
-    /// Returns whether a frame should actually be rendered now. The caller should also
-    /// consult [`FrameClock::should_step()`] afterward to schedule game state steps.
-    ///
-    /// This cannot be meaningfully used in combination with [`FrameClock::advance_to()`].
-    #[must_use]
-    pub fn request_frame(&mut self, time_since_last_frame: Duration) -> bool {
-        let result = self.should_draw();
-        self.did_draw();
-
-        self.advance_by(time_since_last_frame);
-
-        result
     }
 
     /// Returns the next time at which [`FrameClock::should_step()`], and then

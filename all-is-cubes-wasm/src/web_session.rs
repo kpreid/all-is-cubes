@@ -429,7 +429,30 @@ impl WebSession {
     fn raf_callback_impl(&self, inner: &mut Inner, dom_timestamp: f64) {
         let delta = Duration::from_secs_f64((dom_timestamp - inner.last_raf_timestamp) / 1000.0);
         inner.last_raf_timestamp = dom_timestamp;
-        let should_draw = inner.session.frame_clock.request_frame(delta);
+        inner.session.frame_clock.advance_by(delta);
+
+        // Always draw as many frames as requestAnimationFrame offers us.
+        //
+        // TODO: We should only do this if there is something *different* to draw (either a change
+        // in the universe or interpolation not yet having reached its end point). We don’t have
+        // enough information to do that yet.
+        //
+        // let should_draw = inner.session.frame_clock.should_draw();
+        let should_draw = true;
+
+        if inner.session.frame_clock.should_step() && !inner.step_callback_scheduled {
+            inner.step_callback_scheduled = true;
+            // Note: If this fails, the session will no longer make any progress.
+            // We log it instead of unwrapping anyway on the general principle of never panicking
+            // on Wasm.
+            log_error_from_js("setTimeout for stepping", || {
+                self.static_dom.window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                    self.step_callback.as_ref().unchecked_ref(),
+                    0,
+                )?;
+                Ok(())
+            });
+        }
 
         if should_draw {
             let render_time_offset = inner.session.frame_clock.render_offset();
@@ -483,24 +506,12 @@ impl WebSession {
                 self.static_dom.scene_info_text_node.set_data("");
             }
 
-            // TODO: do this whether or not `should_draw` (need camera ccess)
+            inner.session.frame_clock.did_draw();
+
+            // TODO: do this whether or not `should_draw` (need camera access)
             if let Some(a) = &self.audio_task_control {
                 a.set_listener(&cameras.cameras().world);
             }
-        }
-
-        if inner.session.frame_clock.should_step() && !inner.step_callback_scheduled {
-            inner.step_callback_scheduled = true;
-            // Note: If this fails, the session will no longer make any progress.
-            // We log it instead of unwrapping anyway on the general principle of never panicking
-            // on Wasm.
-            log_error_from_js("setTimeout for stepping", || {
-                self.static_dom.window.set_timeout_with_callback_and_timeout_and_arguments_0(
-                    self.step_callback.as_ref().unchecked_ref(),
-                    0,
-                )?;
-                Ok(())
-            });
         }
 
         // Sync pointer lock state
