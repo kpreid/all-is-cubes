@@ -565,15 +565,6 @@ impl SpaceRenderer {
             }
         }
 
-        if draw_sky && !camera.options().debug_pixel_cost {
-            // Render skybox.
-            // TODO: Ideally, we would do this after drawing other opaque geometry, but that requires
-            // smarter depth test setup.
-            render_pass.set_pipeline(&pipelines.skybox_render_pipeline);
-            // No vertex buffer; shader generates a fullscreen triangle.
-            render_pass.draw(0..3, 0..1);
-        }
-
         if camera.options().debug_pixel_cost {
             // Draw everything, transparent or opaque, an extra time with no depth testing.
             // This visualizes the number of fragments which had to be checked against the
@@ -742,6 +733,17 @@ impl SpaceRenderer {
         block_instances.clear();
         *self.instance_collector.lock().unwrap_or_else(PoisonError::into_inner) =
             Some(block_instances);
+
+        // Draw skybox.
+        // The skybox can be understood as the most distant opaque object, and is therefore done
+        // as the last opaque drawing.
+        if draw_sky && !camera.options().debug_pixel_cost {
+            // TODO: Ideally, we would do this after drawing other opaque geometry, but that requires
+            // smarter depth test setup.
+            render_pass.set_pipeline(&pipelines.skybox_render_pipeline);
+            // No vertex buffer; shader generates a fullscreen triangle.
+            render_pass.draw(0..3, 0..1);
+        }
 
         // Transparent geometry after opaque geometry, in back-to-front order
         let start_draw_transparent_time = time::Instant::now();

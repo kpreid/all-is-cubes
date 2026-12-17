@@ -426,9 +426,13 @@ impl Pipelines {
                 primitive: block_primitive_state,
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: FramebufferTextures::DEPTH_FORMAT,
-                    // Skybox does not use depth
+                    // Skybox is drawn as the last opaque thing, and therefore needs a depth
+                    // comparison but does not need a depth write.
                     depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::Always),
+                    // Note that if the comparison function were `Less`, as we use elsewhere,
+                    // the depth test would not pass on the cleared depth buffer pixels where
+                    // it should be drawn. We could in principle use `Equal` too.
+                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
