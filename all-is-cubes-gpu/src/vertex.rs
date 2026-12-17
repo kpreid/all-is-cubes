@@ -13,7 +13,7 @@ use crate::DebugLineVertex;
 // -------------------------------------------------------------------------------------------------
 
 /// If true, label meshes, in the rendering, with which instance they came from.
-const DEBUG_INSTANCES: bool = false;
+pub(crate) const DEBUG_INSTANCES: bool = false;
 
 /// Texture coordinates in the 3D atlas textures.
 ///
@@ -347,7 +347,9 @@ pub(crate) struct WgpuInstanceData {
     /// the best use of f32 precision in the shader.
     pub translation: [f32; 3],
 
-    /// Text to draw onto the meshes, up to 16 ISO-8859-1 characters, packed into four `u32`s,
+    /// Text to draw onto the meshes, up to 16 ISO-8859-1 characters, packed into four `u32`s.
+    ///
+    /// Only used if [`DEBUG_INSTANCES`] is set.
     pub debug_text: [u32; 4],
 }
 

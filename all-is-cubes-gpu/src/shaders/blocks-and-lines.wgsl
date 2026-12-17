@@ -7,6 +7,8 @@
 override light_option: i32 = 0;
 /// 0 or 1 indicating whether to apply antialiasing to block texture texel edges.
 override antialiasing_option: i32 = 0;
+/// Whether to read and render the [`WgpuInstanceData::debug_text`] field.
+override instance_debug_text: bool = true;
 
 /// Information corresponding to `all_is_cubes::render::Camera`. Also includes some miscellaneous
 /// data for rendering [`Space`], which hasn't yet demonstrated enough distinction
@@ -849,17 +851,24 @@ fn raymarch_volumetric(in: BlockFragmentInput) -> vec4<f32> {
 /// `alpha` is alpha for the output image.
 /// (`light` and `alpha` considered together should be interpreted as premultiplied.)
 fn finalize(light: vec3f, alpha: f32, in: BlockFragmentInput) -> vec4f {
-    let debug_text_fragment: vec4f = render_debug_text(in);
-
-    // Note: this is not a blend, but a branchless test. debug_text_fragment.a is always 0 or 1.
-    return mix(
-        vec4<f32>(
-            apply_fog_and_exposure(light, in.fog_mix, alpha, in.camera_ray_direction),
-            alpha,
-        ),
-        debug_text_fragment,
-        debug_text_fragment.a
+    let fragment_without_debug_text = vec4<f32>(
+        apply_fog_and_exposure(light, in.fog_mix, alpha, in.camera_ray_direction),
+        alpha,
     );
+
+    if instance_debug_text {
+        let debug_text_fragment: vec4f = render_debug_text(in);
+
+        // Note: this is not a blend, but a branchless test. debug_text_fragment.a is always 0 or 1.
+        return mix(
+            fragment_without_debug_text,
+            debug_text_fragment,
+            debug_text_fragment.a
+        );
+    } else {
+        return fragment_without_debug_text;
+    }
+
 }
 
 // --- Entry points for block fragment shading -----------------------------------------------------

@@ -135,6 +135,7 @@ impl Pipelines {
                         ref u => unreachable!("Unhandled LightingOption value {u:?}"),
                     },
                 ),
+                ("instance_debug_text", vertex::DEBUG_INSTANCES.into()),
             ],
             ..wgpu::PipelineCompilationOptions::default()
         };
