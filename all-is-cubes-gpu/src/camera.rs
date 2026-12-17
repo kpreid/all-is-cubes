@@ -1,7 +1,7 @@
 use naga_rust_embed::rt;
 
 use all_is_cubes::euclid::Transform3D;
-use all_is_cubes_render::camera::{AntialiasingOption, Camera, FogOption, LightingOption};
+use all_is_cubes_render::camera::{Camera, FogOption};
 
 // -------------------------------------------------------------------------------------------------
 
@@ -9,6 +9,9 @@ use all_is_cubes_render::camera::{AntialiasingOption, Camera, FogOption, Lightin
 /// uniform buffer to the `blocks-and-lines.wgsl` shader. Also includes some miscellaneous
 /// data for rendering [`Space`], which hasn't yet demonstrated enough distinction
 /// to be worth putting in a separate buffer.
+///
+/// Note that several graphics options are passed as pipeline-overridable constants rather than
+/// through this uniform struct.
 pub(crate) use crate::shaders::blocks_and_lines::ShaderSpaceCamera;
 
 impl ShaderSpaceCamera {
@@ -43,21 +46,6 @@ impl ShaderSpaceCamera {
             view_matrix: convert_matrix(camera.view_matrix()),
             view_position: camera.view_position().map(|s| s as f32).to_vector().to_array().into(),
 
-            light_option: match options.lighting_display {
-                LightingOption::None => 0,
-                LightingOption::Flat => 1,
-                LightingOption::Linear | LightingOption::Bounce { .. } => 2,
-                LightingOption::Smoothstep => 3,
-                LightingOption::Coarse => 4,
-                ref u => unreachable!("Unhandled LightingOption value {u:?}"),
-            },
-
-            antialiasing_option: match options.antialiasing {
-                AntialiasingOption::None => 0,
-                AntialiasingOption::IfCheap | AntialiasingOption::Always => 1,
-                ref u => unreachable!("Unhandled AntialiasingOption value {u:?}"),
-            },
-
             fog_mode_blend,
             fog_distance,
 
@@ -66,6 +54,9 @@ impl ShaderSpaceCamera {
             } else {
                 camera.exposure().into_inner()
             },
+
+            _padding1_: 0,
+            _padding2_: 0,
         }
     }
 }

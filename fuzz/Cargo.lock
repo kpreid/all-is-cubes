@@ -1157,9 +1157,9 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-back"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "196b6cc06c296fedfa9f5a3e41b026fa5d8cbe01b71476c6f51d974d5ff045a2"
+checksum = "4d7a82f4ad32d3fa01628194eaf5615f9563d1108387483eaa2686aa7be5cef0"
 dependencies = [
  "arrayvec",
  "bitflags",
@@ -1172,9 +1172,9 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-embed"
-version = "0.3.2"
+version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec5307a919fdd91b6228534e324d2544fed4a2410f552d9ad3bd9bc9eebe8514"
+checksum = "567cb5a0eb0f23a919623c41bea4f9928b75344115b97dcc07ca7606d82fcea5"
 dependencies = [
  "naga-rust-macros",
  "naga-rust-rt",
@@ -1182,9 +1182,9 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-macros"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "110cbb2e6cbb697f3ba6dbce38079dd46c8a22724c26ffc34f01cc14898afa92"
+checksum = "32c8729e7e7c4f652fbdb8511339278884b83136a7b4de261f09c0f829dae63b"
 dependencies = [
  "litrs",
  "naga",

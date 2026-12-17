@@ -1,5 +1,13 @@
 // --- Interface declarations --------------------------------------------------
 
+// TODO: These override declarations have initial values because naga-rust-embed does not yet
+// support not having them. They are never actually used and should be removed when possible.
+
+/// Light rendering style to use; a copy of [`GraphicsOptions::lighting_display`].
+override light_option: i32 = 0;
+/// 0 or 1 indicating whether to apply antialiasing to block texture texel edges.
+override antialiasing_option: i32 = 0;
+
 /// Information corresponding to `all_is_cubes::render::Camera`. Also includes some miscellaneous
 /// data for rendering [`Space`], which hasn't yet demonstrated enough distinction
 /// to be worth putting in a separate buffer.
@@ -13,14 +21,12 @@ struct ShaderSpaceCamera {
     /// Scale factor for scene brightness.
     exposure: f32,
     // --- 16-byte aligned point ---
-    /// Light rendering style to use; a copy of [`GraphicsOptions::lighting_display`].
-    light_option: i32,
-    /// 0 or 1 indicating whether to apply antialiasing to block texture texel edges.
-    antialiasing_option: i32,
-    /// Fog equation blending: 0 is realistic fog and 1 is distant more abrupt fog.
-    fog_mode_blend: f32,
     /// How far out should be fully fogged?
     fog_distance: f32,
+    /// Fog equation blending: 0 is realistic fog and 1 is distant more abrupt fog.
+    fog_mode_blend: f32,
+    _padding1: i32,
+    _padding2: i32,
 }
 
 /// Mirrors `struct BPosition` + `struct BColor` on the Rust side.
@@ -392,7 +398,7 @@ fn interpolated_space_light(in: BlockFragmentInput) -> vec3<f32> {
         mix_2 = 1.0 - mix_2;
     }
 
-    switch camera.light_option {
+    switch light_option {
         // LightingOption::Smoothstep
         case 3: {
             mix_1 = smoothstep(0.0, 1.0, mix_1);
@@ -491,7 +497,7 @@ fn fetch_and_interpolate_light_2d(
 
 // Compute light intensity applying to the fragment, respecting the camera configuration.
 fn lighting(in: BlockFragmentInput) -> vec3<f32> {
-    switch camera.light_option {
+    switch light_option {
         // LightingOption::None or fallback: no lighting
         default: {
             return vec3<f32>(1.0);
@@ -542,7 +548,7 @@ fn get_material_antialiased_opaque(in: BlockFragmentInput) -> Material {
         // Texture coordinates.
         let atlas_id = get_atlas_id(in);
 
-        if camera.antialiasing_option != 0 {
+        if antialiasing_option != 0 {
             let warped: vec3f = antialias_texel_coordinates(in.color_or_texture.xyz);
             let clamped_and_warped: vec3f = clamp(warped, in.clamp_min, in.clamp_max);
             let interpolated_material =

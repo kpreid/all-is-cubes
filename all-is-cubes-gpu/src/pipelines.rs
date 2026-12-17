@@ -5,7 +5,9 @@ use wgpu::util::DeviceExt;
 use all_is_cubes::asset::include_image;
 use all_is_cubes::listen::{self, Listen as _};
 use all_is_cubes::universe;
-use all_is_cubes_render::camera::{GraphicsOptions, TransparencyOption, imgref_size};
+use all_is_cubes_render::camera::{
+    AntialiasingOption, GraphicsOptions, LightingOption, TransparencyOption, imgref_size,
+};
 
 use crate::common::Identified;
 use crate::frame_texture::FramebufferTextures;
@@ -111,6 +113,31 @@ impl Pipelines {
     ) -> Self {
         // Not using pipeline cache (but maybe we should set up hooks for that in the future).
         let cache: Option<&wgpu::PipelineCache> = None;
+
+        let blocks_and_lines_compilation_options = wgpu::PipelineCompilationOptions {
+            constants: &[
+                (
+                    "antialiasing_option",
+                    match config.antialiasing {
+                        AntialiasingOption::None => 0.,
+                        AntialiasingOption::IfCheap | AntialiasingOption::Always => 1.,
+                        ref u => unreachable!("Unhandled AntialiasingOption value {u:?}"),
+                    },
+                ),
+                (
+                    "light_option",
+                    match config.lighting_display {
+                        LightingOption::None => 0.,
+                        LightingOption::Flat => 1.,
+                        LightingOption::Linear | LightingOption::Bounce { .. } => 2.,
+                        LightingOption::Smoothstep => 3.,
+                        LightingOption::Coarse => 4.,
+                        ref u => unreachable!("Unhandled LightingOption value {u:?}"),
+                    },
+                ),
+            ],
+            ..wgpu::PipelineCompilationOptions::default()
+        };
 
         let block_texture_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -234,7 +261,7 @@ impl Pipelines {
         let vertex_state_for_blocks = wgpu::VertexState {
             module: shaders.blocks_and_lines.get(),
             entry_point: Some("block_vertex_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: blocks_and_lines_compilation_options.clone(),
             buffers: block_vertex_buffers,
         };
 
@@ -264,7 +291,7 @@ impl Pipelines {
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("block_fragment_opaque"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         blend: None,
@@ -292,7 +319,7 @@ impl Pipelines {
                         }
                         ref t => panic!("unimplemented transparency option {t:?}"),
                     }),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         // Note that this blending configuration is for premultiplied alpha.
@@ -334,7 +361,7 @@ impl Pipelines {
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("block_fragment_visualize_overdraw"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         blend: overdraw_blend,
@@ -356,7 +383,7 @@ impl Pipelines {
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("block_fragment_visualize_overdraw"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         blend: overdraw_blend,
@@ -380,7 +407,7 @@ impl Pipelines {
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("block_fragment_visualize_overdraw"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         blend: overdraw_blend,
@@ -410,13 +437,13 @@ impl Pipelines {
                 vertex: wgpu::VertexState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("skybox_vertex"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     buffers: &[],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("skybox_fragment"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         blend: None,
@@ -455,13 +482,13 @@ impl Pipelines {
                 vertex: wgpu::VertexState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("lines_vertex"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     buffers: &[Some(vertex::WgpuLinesVertex::LAYOUT)],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
                     entry_point: Some("lines_fragment"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: blocks_and_lines_compilation_options.clone(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: fb.linear_scene_texture_format(),
                         blend: None,
@@ -894,12 +921,16 @@ impl Pipelines {
 /// Inputs to the construction of a [`Pipelines`] that can be compared for equality.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct PipelineConfig {
+    antialiasing: AntialiasingOption,
+    lighting_display: LightingOption,
     transparency: TransparencyOption,
 }
 
 impl PipelineConfig {
     pub(crate) fn from_graphics_options(graphics_options: &GraphicsOptions) -> Self {
         Self {
+            antialiasing: graphics_options.antialiasing.clone(),
+            lighting_display: graphics_options.lighting_display.clone(),
             transparency: graphics_options.transparency.clone(),
         }
     }
