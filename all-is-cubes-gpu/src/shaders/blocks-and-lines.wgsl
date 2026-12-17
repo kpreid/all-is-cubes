@@ -193,7 +193,7 @@ fn block_vertex_main(
 
     // Unpack resolution.
     let resolution =
-        pow(2.0, f32((input.position_in_cube_and_normal_and_resolution_packed >> 28u) & 0xFu));
+        exp2(f32((input.position_in_cube_and_normal_and_resolution_packed >> 28u) & 0xFu));
 
     // Unpack clamp rectangle coordinates.
     let clamp_min_fixpoint = input.clamp_min_max & vec3<u32>(0x0000FFFFu);
@@ -327,8 +327,7 @@ fn light_texture_fetch(fragment_position: vec3<f32>) -> vec4<f32> {
     // These constants must match those in `all_is_cubes::space::light::data`.
     const log_offset: i32 = 144;
     const log_scale_inverse: f32 = 1.0/10.0;
-    let unpacked_light: vec3<f32> = pow(
-        vec3<f32>(2.0),
+    let unpacked_light: vec3<f32> = exp2(
         vec3<f32>(packed_light - log_offset) * log_scale_inverse
     ) * vec3<f32>(not_zero);
 
