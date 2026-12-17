@@ -51,7 +51,6 @@ pub(crate) struct WebSession {
     fullscreen_cell: listen::Cell<Option<bool>>,
     audio_task_control: Option<AudioTask>,
     raf_callback: Closure<dyn FnMut(f64)>,
-    step_callback: Closure<dyn FnMut()>,
 
     // Parts of the state that need to be mutable
     inner_cell: RefCell<Inner>,
@@ -63,7 +62,6 @@ pub(crate) struct WebSession {
 struct Inner {
     pub(crate) session: Session,
     renderer: WebRenderer,
-    step_callback_scheduled: bool,
     last_raf_timestamp: f64,
     last_step_info: UniverseStepInfo,
 }
@@ -98,21 +96,12 @@ impl WebSession {
                         })
                     }))
                 },
-                step_callback: {
-                    let weak_self = weak_self.clone();
-                    Closure::wrap(Box::new(move || {
-                        Self::upgrade_in_callback(&weak_self, |_this, inner| {
-                            inner.step_callback_impl()
-                        })
-                    }))
-                },
 
                 event_listeners: RefCell::new(Vec::with_capacity(20)),
 
                 inner_cell: RefCell::new(Inner {
                     session,
                     renderer,
-                    step_callback_scheduled: false,
                     last_raf_timestamp: 0.0, // TODO better initial value or special case
                     last_step_info: UniverseStepInfo::default(),
                 }),
@@ -455,18 +444,10 @@ impl WebSession {
         // let should_draw = inner.session.frame_clock.should_draw();
         let should_draw = true;
 
-        if inner.session.frame_clock.should_step() && !inner.step_callback_scheduled {
-            inner.step_callback_scheduled = true;
-            // Note: If this fails, the session will no longer make any progress.
-            // We log it instead of unwrapping anyway on the general principle of never panicking
-            // on Wasm.
-            log_error_from_js("setTimeout for stepping", || {
-                self.static_dom.window.set_timeout_with_callback_and_timeout_and_arguments_0(
-                    self.step_callback.as_ref().unchecked_ref(),
-                    0,
-                )?;
-                Ok(())
-            });
+        // TODO: maybe_step_universe() includes compute_outside_step(), but we should try to avoid
+        // doing the not-strictly-necessary computation inside requestAnimationFrame.
+        if let Some(universe_step_info) = inner.session.maybe_step_universe() {
+            inner.last_step_info = universe_step_info;
         }
 
         if should_draw {
@@ -569,15 +550,6 @@ impl WebSession {
         let canvas = self.gui_helpers.canvas_helper().canvas(); // TODO: less indirection?
         canvas.owner_document().and_then(|d| d.pointer_lock_element())
             == canvas.dyn_into::<Element>().ok()
-    }
-}
-
-impl Inner {
-    fn step_callback_impl(&mut self) {
-        self.step_callback_scheduled = false;
-        if let Some(universe_step_info) = self.session.maybe_step_universe() {
-            self.last_step_info = universe_step_info;
-        }
     }
 }
 
