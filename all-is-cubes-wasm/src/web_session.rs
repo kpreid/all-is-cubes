@@ -429,6 +429,21 @@ impl WebSession {
     fn raf_callback_impl(&self, inner: &mut Inner, dom_timestamp: f64) {
         let delta = Duration::from_secs_f64((dom_timestamp - inner.last_raf_timestamp) / 1000.0);
         inner.last_raf_timestamp = dom_timestamp;
+
+        // We can’t directly ask what the refresh rate is, but the value we need is really
+        // “what is the maximum time we should spend between frames”, so taking the minimum
+        // of observed timestamps is a good approximation, though conservative.
+        //
+        // Ideally we’d also raise the value after a long period of seeing longer deltas.
+        //
+        // (We don’t want to take the latest one because if other activities cause skipping a
+        // frame, we don’t want that to cascade into being continuously slow.)
+        inner.session.frame_clock.frame_period =
+            Some(match inner.session.frame_clock.frame_period {
+                Some(fp) => fp.min(delta),
+                None => delta,
+            });
+
         inner.session.frame_clock.advance_by(delta);
 
         // Always draw as many frames as requestAnimationFrame offers us.
