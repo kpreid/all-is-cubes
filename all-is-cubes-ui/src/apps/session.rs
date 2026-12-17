@@ -448,7 +448,7 @@ impl Session {
 
                 // --- Post-step activities ---
 
-                shuttle.session_event_notifier.notify(&Event::Stepped);
+                shuttle.session_event_notifier.notify(&Event::Stepped { tick: game_tick });
 
                 // Let main task do things triggered by the step.
                 // Note that we do this once per step even with catch-up.
@@ -1396,7 +1396,12 @@ pub struct ExitMainTask;
 #[derive(Debug)]
 enum Event {
     /// The session has just completed a step.
-    Stepped,
+    ///
+    /// Note that this step may have been a paused step, and consult `tick` as needed.
+    Stepped {
+        /// The tick of the game universe’s clock that just happened.
+        tick: time::Tick,
+    },
 }
 
 /// Given to the task of a [`Session::set_main_task()`] to allow manipulating the session.
@@ -1604,9 +1609,9 @@ impl MainTaskContext {
         })
     }
 
-    /// Waits until exactly one step has completed that had not already happened when it was
-    /// called, then immediately completes. The universe members will be available for reading
-    /// at that point.
+    /// Waits until exactly one non-paused step has completed,
+    /// that had not already happened when this function was called,
+    /// then immediately completes.
     ///
     /// Calling this in a loop is thus a means of observing the outcome of every step, such as
     /// for a renderer/recorder.
@@ -1622,7 +1627,8 @@ impl MainTaskContext {
             .expect("can't happen: session_event_notifier dead");
         let (mut wake_flag, listener) = listen::WakeFlag::new(false);
         notifier.listen(listener.filter(|event| match event {
-            Event::Stepped => Some(()),
+            Event::Stepped { tick } if !tick.paused() => Some(()),
+            Event::Stepped { .. } => None,
         }));
         let _alive = wake_flag.wait().await;
     }
@@ -1819,6 +1825,10 @@ mod tests {
         // Try stepping.
         advance_time(&mut session);
         assert_eq!(noticed_step.load(Ordering::Relaxed), 1);
+        session.paused.set(true);
+        advance_time(&mut session);
+        assert_eq!(noticed_step.load(Ordering::Relaxed), 1); // paused step does not count
+        session.paused.set(false);
         advance_time(&mut session);
         assert_eq!(noticed_step.load(Ordering::Relaxed), 2);
 
