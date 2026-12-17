@@ -261,6 +261,11 @@ who = "Kevin Reid <kpreid@switchb.org>"
 criteria = "safe-to-deploy"
 delta = "0.14.0 -> 0.15.0"
 
+[[audits.itertools]]
+who = "Kevin Reid <kpreid@switchb.org>"
+criteria = "safe-to-deploy"
+delta = "0.15.0 -> 0.16.0"
+
 [[audits.kasuari]]
 who = "Kevin Reid <kpreid@switchb.org>"
 criteria = "safe-to-deploy"
