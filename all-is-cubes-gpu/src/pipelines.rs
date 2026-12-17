@@ -1,7 +1,3 @@
-//! Defines the [`Pipelines`] struct.
-
-use alloc::sync::Arc;
-use core::mem;
 use core::num::NonZeroU64;
 
 use wgpu::util::DeviceExt;
@@ -18,6 +14,8 @@ use crate::shaders::Shaders;
 use crate::text::GpuFontMetrics;
 use crate::vertex;
 
+//--------------------------------------------------------------------------------------------------
+
 /// Resources needed for rendering that aren't actually specific to any content and so
 /// don't need to be modified under normal circumstances.
 ///
@@ -30,10 +28,12 @@ use crate::vertex;
 /// of more things, or stay scoped to "only the 3D world rendering".
 #[derive(Debug)]
 pub(crate) struct Pipelines {
-    /// Tracks whether we need to rebuild pipelines for any reasons.
-    dirty: listen::Flag,
+    /// Tracks whether we need to rebuild pipelines because shaders have changed.
+    shaders_dirty: listen::Flag,
 
-    graphics_options: listen::DynSource<Arc<GraphicsOptions>>,
+    /// Configuration this was constructed with; kept to decide whether rebuilding it is needed.
+    /// Does not include the text of shaders.
+    config: PipelineConfig,
 
     /// Layout for the camera buffer.
     pub(crate) camera_bind_group_layout: wgpu::BindGroupLayout,
@@ -107,14 +107,8 @@ impl Pipelines {
         queue: &wgpu::Queue,
         shaders: &Shaders,
         fb: &FramebufferTextures,
-        graphics_options: listen::DynSource<Arc<GraphicsOptions>>,
+        config: PipelineConfig,
     ) -> Self {
-        // TODO: This is a hazard we should remove. `Pipelines` needs to be consistent with
-        // other objects (in particular, pipeline versus framebuffer sample_count), and so
-        // the graphics options used to make that decision should be fetched in exactly one
-        // place to ensure that no skew occurs.
-        let current_graphics_options = graphics_options.get();
-
         // Not using pipeline cache (but maybe we should set up hooks for that in the future).
         let cache: Option<&wgpu::PipelineCache> = None;
 
@@ -291,7 +285,7 @@ impl Pipelines {
                 vertex: vertex_state_for_blocks.clone(),
                 fragment: Some(wgpu::FragmentState {
                     module: shaders.blocks_and_lines.get(),
-                    entry_point: Some(match current_graphics_options.transparency {
+                    entry_point: Some(match config.transparency {
                         TransparencyOption::Volumetric => "block_fragment_transparent_volumetric",
                         TransparencyOption::Surface | TransparencyOption::Threshold(_) => {
                             "block_fragment_transparent_surface"
@@ -844,13 +838,12 @@ impl Pipelines {
             ],
         });
 
-        let dirty = listen::Flag::new(false);
-        shaders.listen(dirty.listener());
-        graphics_options.listen(dirty.listener());
+        let shaders_dirty = listen::Flag::new(false);
+        shaders.listen(shaders_dirty.listener());
 
         Self {
-            dirty,
-            graphics_options,
+            shaders_dirty,
+            config,
             camera_bind_group_layout,
             lines_render_pipeline,
             space_texture_bind_group_layout,
@@ -883,23 +876,32 @@ impl Pipelines {
         queue: &wgpu::Queue,
         shaders: &Shaders,
         fb: &FramebufferTextures,
+        config: PipelineConfig,
     ) {
-        if self.dirty.get_and_clear() {
-            // TODO: Maybe we should split shader compilation and other changes, and keep the
-            // non-dependent parts.
-            *self = Self::new(
-                device,
-                queue,
-                shaders,
-                fb,
-                mem::replace(
-                    &mut self.graphics_options,
-                    listen::Constant::default().into(),
-                ),
-            );
+        if self.shaders_dirty.get_and_clear() || self.config != config {
+            // TODO: Maybe we should split shader compilation into a separate step.
+            *self = Self::new(device, queue, shaders, fb, config);
         }
     }
 }
+
+//--------------------------------------------------------------------------------------------------
+
+/// Inputs to the construction of a [`Pipelines`] that can be compared for equality.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct PipelineConfig {
+    transparency: TransparencyOption,
+}
+
+impl PipelineConfig {
+    pub(crate) fn from_graphics_options(graphics_options: &GraphicsOptions) -> Self {
+        Self {
+            transparency: graphics_options.transparency.clone(),
+        }
+    }
+}
+
+//--------------------------------------------------------------------------------------------------
 
 /// Not used as run-time data but used to mark code locations that use the buffer slots
 /// matching `vertex_state_for_blocks` as defined above in [`Pipelines`].

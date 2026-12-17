@@ -25,7 +25,7 @@ use crate::common::{
 };
 use crate::frame_texture::{self, FbtFeatures};
 use crate::glue::{BeltWritingParts, ResizingBuffer, buffer_size_of, to_wgpu_color};
-use crate::pipelines::Pipelines;
+use crate::pipelines::{PipelineConfig, Pipelines};
 use crate::postprocess;
 use crate::queries::{Queries, Query};
 use crate::raytrace_to_texture::RaytraceToTexture;
@@ -216,7 +216,7 @@ impl EverythingRenderer {
             queue,
             &shaders,
             &fb,
-            cameras.graphics_options_source(),
+            PipelineConfig::from_graphics_options(cameras.cameras().world.options()),
         );
         let block_texture = AtlasAllocator::new("EverythingRenderer", &device);
 
@@ -384,7 +384,13 @@ impl EverythingRenderer {
 
         // Recompile pipelines if needed.
         self.update_postprocess_pipeline();
-        self.pipelines.rebuild_if_changed(&self.device, queue, &self.shaders, &self.fb);
+        self.pipelines.rebuild_if_changed(
+            &self.device,
+            queue,
+            &self.shaders,
+            &self.fb,
+            PipelineConfig::from_graphics_options(self.cameras.graphics_options()),
+        );
 
         // Identify spaces to be rendered
         let ws = self.cameras.world_space().get();
