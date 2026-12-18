@@ -144,9 +144,6 @@ struct BlockFragmentInput {
     @location(10) camera_ray_direction: vec3<f32>,
 
     @interpolate(flat, either)
-    @location(11) resolution: f32,
-
-    @interpolate(flat, either)
     @location(12) debug_text: vec4<u32>,
 }
 
@@ -181,7 +178,7 @@ fn block_vertex_main(
 
     // Unpack resolution.
     let resolution =
-        exp2(f32((input.position_in_cube_and_normal_and_resolution_packed >> 28u) & 0xFu));
+        unpack_resolution(input.position_in_cube_and_normal_and_resolution_packed);
 
     let combined_matrix = camera.projection * camera.view_matrix;
     // TODO: eventually this should become a camera-relative position, not a world position.
@@ -200,7 +197,6 @@ fn block_vertex_main(
         // Note that we do not normalize this vector: by keeping things linear, we
         // allow linear interpolation between vertices to get the right answer.
         world_position - camera.view_position, // camera_ray_direction
-        resolution,
         instance_input.debug_text,
     );
 }
@@ -693,7 +689,7 @@ fn shade_uniform_volumetric(in: BlockFragmentInput) -> vec4<f32> {
 }
 
 /// Perform ray-marching along the path through this transparent block.
-fn raymarch_volumetric(in: BlockFragmentInput) -> vec4<f32> {
+fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
     let atlas_id = get_atlas_id(in);
     let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
     // TODO(volumetric): light should be obtained from the actual raymarch position, but that is
@@ -729,7 +725,7 @@ fn raymarch_volumetric(in: BlockFragmentInput) -> vec4<f32> {
     // TODO: review div/0 considerations
     let t_delta: vec3f = 1.0 / abs(in.camera_ray_direction);
     // Scale factor converting “t” values to world space length values.
-    let scale_from_t_to_world_space = length(in.camera_ray_direction) / in.resolution;
+    let scale_from_t_to_world_space = length(in.camera_ray_direction) / resolution;
     // Current voxel within the texture.
     // TODO: could be integer; should it be?
     var current_voxel: vec3f = floor(initial_march_position_in_texture);
@@ -867,12 +863,14 @@ fn block_fragment_transparent_surface(in: BlockFragmentInput) -> @location(0) ve
 /// Returns premultiplied alpha.
 @fragment
 fn block_fragment_transparent_volumetric(in: BlockFragmentInput) -> @location(0) vec4<f32> {
+    let resolution = unpack_resolution(in.normal_and_resolution_packed);
+    
     var light_from_lit_surface_and_alpha: vec4f;
     // If the resolution is 1, use the closed-form formulas; if it is not, use raymarching.
-    if (in.resolution == 1.0) {
+    if (resolution == 1.0) {
         light_from_lit_surface_and_alpha = shade_uniform_volumetric(in);
     } else {
-        light_from_lit_surface_and_alpha = raymarch_volumetric(in);
+        light_from_lit_surface_and_alpha = raymarch_volumetric(in, resolution);
     }
     return finalize(light_from_lit_surface_and_alpha.rgb, light_from_lit_surface_and_alpha.a, in);
 }
@@ -975,7 +973,7 @@ fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
     var text_uv_source: vec2f;
     if in.color_or_texture[3] < -0.5 {
         // We have texture coordinates.
-        let scale = (128.0 / in.resolution);
+        let scale = (128.0 / unpack_resolution(in.normal_and_resolution_packed));
         let local_coord = in.color_or_texture.xyz - floor(unpack_clamp_rect(in.clamp_min_max).min);
         // Recover 2D from 3D and flip Y
         text_uv_source = vec2f(
@@ -1063,4 +1061,8 @@ fn tbn(normal_and_resolution_packed: u32) -> mat3x3<f32> {
         bitangent = abs(cross(tangent, normal));
     }
     return mat3x3<f32>(tangent, bitangent, normal);
+}
+
+fn unpack_resolution(normal_and_resolution_packed: u32) -> f32 {
+    return exp2(f32((normal_and_resolution_packed >> 28u) & 0xFu));
 }
