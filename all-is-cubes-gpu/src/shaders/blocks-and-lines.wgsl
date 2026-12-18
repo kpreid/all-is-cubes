@@ -116,31 +116,34 @@ const VERTEX_COLOR_ATLAS_ID: u32 = 0xFFFFFF;
 struct BlockFragmentInput {
     @builtin(position) clip_position: vec4<f32>,
     
+    /// Cube position in world coordinates, used for space data lookups and to derive the
+    /// fragment position in world coordinates.
+    @interpolate(flat, either)
+    @location(0) world_cube: vec3<f32>,
+
     /// Position of the fragment relative to the cube it belongs to.
     /// Range of 0.0 to 1.0 inclusive.
     @location(1) position_in_cube: vec3<f32>,
-
-    /// Cube position in world coordinates, used for space data lookups
-    /// (currently only LightingOption::Flat).
-    @interpolate(flat, either)
-    @location(2) world_cube: vec3<f32>,
 
     /// Texture atlas ID in the lowest 24 bits; remaining bits same as in
     /// `position_in_cube_and_normal_and_resolution_packed`.
     /// Vertex color is denoted as an atlas ID of VERTEX_COLOR_ATLAS_ID.
     @interpolate(flat, either)
-    @location(5) atlas_id_and_normal_and_resolution_packed: u32,
+    @location(2) atlas_id_and_normal_and_resolution_packed: u32,
     
+    /// Same as vertex attribute `color_or_texture`.
     @interpolate(perspective, centroid)
-    @location(6) color_or_texture: vec4<f32>,
-    /// Same format as in vertex.
-    @interpolate(flat, either)
-    @location(7) clamp_min_max: vec3<u32>,
-    
-    @location(9) fog_mix: f32,
+    @location(3) color_or_texture: vec4<f32>,
 
+    /// Same as vertex attribute `clamp_min_max`.
     @interpolate(flat, either)
-    @location(12) debug_text: vec4<u32>,
+    @location(4) clamp_min_max: vec3<u32>,
+    
+    @location(5) fog_mix: f32,
+
+    /// Same as instance attribute `debug_text`.
+    @interpolate(flat, either)
+    @location(6) debug_text: vec4<u32>,
 }
 
 @vertex
@@ -198,13 +201,13 @@ fn block_vertex_main(
 
     return BlockFragmentInput(
         combined_matrix * vec4<f32>(world_position, 1.0), // clip_position
+        world_cube,
         position_in_cube,
-        world_cube,  // world_cube
         atlas_id_and_normal_and_resolution_packed,
         input.color_or_texture,
         input.clamp_min_max,
         compute_fog(world_position),
-        // makes data obviously constant if not needed
+        // select() makes data obviously constant if not needed
         select(vec4u(0), instance_input.debug_text, instance_debug_text),
     );
 }
