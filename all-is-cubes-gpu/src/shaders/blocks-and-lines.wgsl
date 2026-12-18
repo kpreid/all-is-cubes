@@ -139,10 +139,6 @@ struct BlockFragmentInput {
     
     @location(9) fog_mix: f32,
 
-    /// Direction vector, in the world coordinate system, which points
-    /// from the camera position to this fragment.
-    @location(10) camera_ray_direction: vec3<f32>,
-
     @interpolate(flat, either)
     @location(12) debug_text: vec4<u32>,
 }
@@ -194,9 +190,6 @@ fn block_vertex_main(
         input.color_or_texture,
         input.clamp_min_max,
         compute_fog(world_position),
-        // Note that we do not normalize this vector: by keeping things linear, we
-        // allow linear interpolation between vertices to get the right answer.
-        world_position - camera.view_position, // camera_ray_direction
         instance_input.debug_text,
     );
 }
@@ -622,9 +615,14 @@ fn apply_fog_and_exposure(
     fog_alpha: f32,
     view_direction: vec3<f32>,
 ) -> vec3<f32> {
-    // Fog
-    let fog_color = textureSample(skybox_texture, skybox_sampler, view_direction).rgb;
-    let fogged_color = mix(lit_color, fog_color * fog_alpha, fog_mix);
+    // Fog (= blending towards skybox)
+    var fogged_color: vec3<f32>;
+    if fog_mix > 0.001 { // only do skybox texture fetch if it will be used
+        let fog_color = textureSampleLevel(skybox_texture, skybox_sampler, view_direction, 0).rgb;
+        fogged_color = mix(lit_color, fog_color * fog_alpha, fog_mix);
+    } else {
+        fogged_color = lit_color;
+    }
 
     // Exposure/eye adaptation
     let exposed_color = fogged_color.rgb * camera.exposure;
@@ -632,22 +630,30 @@ fn apply_fog_and_exposure(
     return exposed_color;
 }
 
+/// Direction vector, in the world coordinate system, which points
+/// from the camera position to this fragment. Not normalized.
+fn camera_ray_direction(world_position: vec3<f32>) -> vec3<f32> {
+    return world_position - camera.view_position;
+}
+
+/// Computes the thickness of material passed through.
+///
+/// Simplified calculation for when the block resolution is 1;
+/// `raymarch_volumetric()` handles the general case.
 fn volumetric_thickness(in: BlockFragmentInput) -> f32 {
-    // This is a very crude approximation of future support for more general
-    // volumetric/raytraced blocks, which assumes that the block is a full cube with
-    // no interior detail.
-    
+    let camera_ray_direction = camera_ray_direction(in.world_position);
+
     // Run a minimal version of the same raycasting algorithm we use on the CPU side.
     let t_delta = vec3<f32>(
-        scale_to_integer_step_never_zero(in.position_in_cube.x, in.camera_ray_direction.x),
-        scale_to_integer_step_never_zero(in.position_in_cube.y, in.camera_ray_direction.y),
-        scale_to_integer_step_never_zero(in.position_in_cube.z, in.camera_ray_direction.z)
+        scale_to_integer_step_never_zero(in.position_in_cube.x, camera_ray_direction.x),
+        scale_to_integer_step_never_zero(in.position_in_cube.y, camera_ray_direction.y),
+        scale_to_integer_step_never_zero(in.position_in_cube.z, camera_ray_direction.z)
     );
     // t_delta now represents the distance, in units of
-    // length(in.camera_ray_direction), to the next cube face. Normalize this
+    // length(camera_ray_direction), to the next cube face. Normalize this
     // to obtain a length through the volume.
     let exit_t = min(t_delta.x, min(t_delta.y, t_delta.z));
-    return exit_t * length(in.camera_ray_direction);
+    return exit_t * length(camera_ray_direction);
 }
 
 /// Render a cube of uniform transparent material.
@@ -690,7 +696,7 @@ fn shade_uniform_volumetric(in: BlockFragmentInput) -> vec4<f32> {
 
 /// Perform ray-marching along the path through this transparent block.
 fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
-    var camera_ray_direction = in.camera_ray_direction;
+    var camera_ray_direction = camera_ray_direction(in.world_position);
     // Fudge direction away from axis-alignedness to avoid dealing with infinities (in t_delta)
     //
     // and NaNs (in t_max). We don’t do this in our CPU raycaster, but GPU floating-point is
@@ -827,7 +833,7 @@ fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
 /// (`light` and `alpha` considered together should be interpreted as premultiplied.)
 fn finalize(light: vec3f, alpha: f32, in: BlockFragmentInput) -> vec4f {
     let fragment_without_debug_text = vec4<f32>(
-        apply_fog_and_exposure(light, in.fog_mix, alpha, in.camera_ray_direction),
+        apply_fog_and_exposure(light, in.fog_mix, alpha, camera_ray_direction(in.world_position)),
         alpha,
     );
 
