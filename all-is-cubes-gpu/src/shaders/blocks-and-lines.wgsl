@@ -114,8 +114,6 @@ fn compute_fog(world_position: vec3<f32>) -> f32 {
 struct BlockFragmentInput {
     @builtin(position) clip_position: vec4<f32>,
     
-    @location(0) world_position: vec3<f32>,
-    
     /// Position of the fragment relative to the cube it belongs to.
     /// Range of 0.0 to 1.0 inclusive.
     @location(1) position_in_cube: vec3<f32>,
@@ -177,15 +175,15 @@ fn block_vertex_main(
         unpack_resolution(input.position_in_cube_and_normal_and_resolution_packed);
 
     let combined_matrix = camera.projection * camera.view_matrix;
-    // TODO: eventually this should become a camera-relative position, not a world position.
-    // That will require further work in light-lookup cooordinates.
-    let world_position = vec3<f32>(cube) + position_in_cube + instance_input.translation;
+    let world_cube = vec3<f32>(cube) + instance_input.translation;
+    // TODO: eventually this should become a camera-relative position, not a world position,
+    // to avoid precision issues.
+    let world_position = world_cube + position_in_cube;
 
     return BlockFragmentInput(
         combined_matrix * vec4<f32>(world_position, 1.0), // clip_position
-        world_position,
         position_in_cube,
-        instance_input.translation + vec3<f32>(cube),  // world_cube
+        world_cube,  // world_cube
         input.position_in_cube_and_normal_and_resolution_packed,
         input.color_or_texture,
         input.clamp_min_max,
@@ -195,6 +193,23 @@ fn block_vertex_main(
 }
 
 // --- Block fragment shader ---------------------------------------------------
+
+
+/// Builds on `BlockFragmentInput` to include derived values which we compute in the
+/// fragment shader, rather than passing them from the vertex shader and paying for
+/// that data flow and interpolation.
+struct BlockFragmentContext {
+    in: BlockFragmentInput,
+    
+    /// Position of the fragment in world coordinates.
+    world_position: vec3<f32>,
+
+    /// Direction vector, in the world coordinate system, which points
+    /// from the camera position to this fragment. Not normalized.
+    /// 
+    /// Requires that `world_position` is initialized.
+    camera_ray_direction: vec3<f32>,
+}
 
 /// Modulo, not remainder (matches GLSL builtin mod())
 fn modulo(a: f32, b: f32) -> f32 {
@@ -326,14 +341,14 @@ fn ao_fudge(light_value: vec4<f32>) -> vec4<f32> {
 
 /// Compute the interpolated light for the surface from light_texture.
 /// This implementation is duplicated in Rust at all-is-cubes/src/raytracer.rs
-fn interpolated_space_light(in: BlockFragmentInput) -> vec3<f32> {
+fn interpolated_space_light(ctx: BlockFragmentContext) -> vec3<f32> {
     // About half the size of the smallest permissible voxel.
     let above_surface_epsilon = 0.5 / 256.0;
 
     // The position we should start with for texture lookup and interpolation.
-    let origin = in.world_position;
+    let origin = ctx.world_position;
 
-    let tbn = tbn(in.normal_and_resolution_packed);
+    let tbn = tbn(ctx.in.normal_and_resolution_packed);
 
     // Find linear interpolation coefficients, on the tangent plane, based on where we are relative
     // to a half-cube-offset grid.
@@ -383,11 +398,11 @@ fn interpolated_space_light(in: BlockFragmentInput) -> vec3<f32> {
     // parallel to the surface normal. Now, we compute the parameters for interpolation
     // in the axis of the surface normal, and actually fetch the 8 texels involved.
 
-    let cube_center = in.world_cube + vec3<f32>(0.5);
+    let cube_center = ctx.in.world_cube + vec3<f32>(0.5);
 
     // position of the surface where 0.0 is the deepest possible and 1.0 is at the face of the cube
     // TODO: this calculation can be done in the vertex shader
-    let height_in_cube = dot(in.world_position, tbn[2]) - dot(cube_center, tbn[2]) + 0.5;
+    let height_in_cube = dot(ctx.world_position, tbn[2]) - dot(cube_center, tbn[2]) + 0.5;
 
     let light_in_cube_in_front = fetch_and_interpolate_light_2d(
         origin + tbn[2] * (1.0 - above_surface_epsilon),
@@ -450,7 +465,7 @@ fn fetch_and_interpolate_light_2d(
 }
 
 // Compute light intensity applying to the fragment, respecting the camera configuration.
-fn lighting(in: BlockFragmentInput) -> vec3<f32> {
+fn lighting(ctx: BlockFragmentContext) -> vec3<f32> {
     switch light_option {
         // LightingOption::None or fallback: no lighting
         default: {
@@ -459,13 +474,13 @@ fn lighting(in: BlockFragmentInput) -> vec3<f32> {
         
         // LightingOption::Flat
         case 1 {
-            let origin = in.world_cube + unpack_normal(in.normal_and_resolution_packed) + vec3<f32>(0.5);
+            let origin = ctx.in.world_cube + unpack_normal(ctx.in.normal_and_resolution_packed) + vec3<f32>(0.5);
             return light_texture_fetch(origin).rgb;
         }
 
         // LightingOption::Linear | LightingOption::Smoothstep | LightingOption::Coarse
         case 2, 3, 4 {
-            return interpolated_space_light(in);
+            return interpolated_space_light(ctx);
         }
     }
 }
@@ -477,19 +492,19 @@ struct Material {
 
 // Get the material details from vertex color or texture lookup.
 // Does not apply texel edge antialiasing.
-fn get_material(in: BlockFragmentInput) -> Material {
-    if in.color_or_texture[3] < -0.5 {
+fn get_material(ctx: BlockFragmentContext) -> Material {
+    if ctx.in.color_or_texture[3] < -0.5 {
         // Texture coordinates.
-        let atlas_id = get_atlas_id(in);
+        let atlas_id = get_atlas_id(ctx);
 
-        let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
-        let clamped: vec3f = clamp(in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
+        let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
+        let clamped: vec3f = clamp(ctx.in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
         // Note that coordinate rounding towards zero (truncation) is effectively floor(),
         // since the input is nonnegative.
         return get_material_from_texture_unfiltered(vec3i(clamped), atlas_id);
     } else {
         // Solid color.
-        return Material(in.color_or_texture, vec3<f32>(0.0));
+        return Material(ctx.in.color_or_texture, vec3<f32>(0.0));
     }
 }
 
@@ -498,14 +513,14 @@ fn get_material(in: BlockFragmentInput) -> Material {
 ///
 /// This function only produces correct results when the texels belonging to the surface
 /// have alpha = 1 and all other texels nearby have alpha ≠ 1.
-fn get_material_antialiased_opaque(in: BlockFragmentInput) -> Material {
-    if in.color_or_texture[3] < -0.5 {
+fn get_material_antialiased_opaque(ctx: BlockFragmentContext) -> Material {
+    if ctx.in.color_or_texture[3] < -0.5 {
         // Texture coordinates.
-        let atlas_id = get_atlas_id(in);
-        let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
+        let atlas_id = get_atlas_id(ctx);
+        let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
 
         if antialiasing_option != 0 {
-            let warped: vec3f = antialias_texel_coordinates(in.color_or_texture.xyz);
+            let warped: vec3f = antialias_texel_coordinates(ctx.in.color_or_texture.xyz);
             let clamped_and_warped: vec3f = clamp(warped, clamp_rect.min, clamp_rect.max);
             let interpolated_material =
                 get_material_from_texture_linear(clamped_and_warped, atlas_id);
@@ -524,21 +539,21 @@ fn get_material_antialiased_opaque(in: BlockFragmentInput) -> Material {
         
         // Non-antialiasing lookup
         {
-            let clamped: vec3f = clamp(in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
+            let clamped: vec3f = clamp(ctx.in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
             // Note that coordinate rounding towards zero (truncation) is effectively floor(),
             // since the input is nonnegative.
             return get_material_from_texture_unfiltered(vec3i(clamped), atlas_id);
         }
     } else {
         // Solid color.
-        return Material(in.color_or_texture, vec3<f32>(0.0));
+        return Material(ctx.in.color_or_texture, vec3<f32>(0.0));
     }
 }
 
 /// Get the texture atlas ID that `get_material_from_texture` uses.
 /// Must only be called if `in` is already known to be using textures.
-fn get_atlas_id(in: BlockFragmentInput) -> i32 {
-    return i32(round(-in.color_or_texture[3] - 1.0));
+fn get_atlas_id(ctx: BlockFragmentContext) -> i32 {
+    return i32(round(-ctx.in.color_or_texture[3] - 1.0));
 }
 
 /// Read material details from textures, without filtering.
@@ -630,37 +645,29 @@ fn apply_fog_and_exposure(
     return exposed_color;
 }
 
-/// Direction vector, in the world coordinate system, which points
-/// from the camera position to this fragment. Not normalized.
-fn camera_ray_direction(world_position: vec3<f32>) -> vec3<f32> {
-    return world_position - camera.view_position;
-}
-
 /// Computes the thickness of material passed through.
 ///
 /// Simplified calculation for when the block resolution is 1;
 /// `raymarch_volumetric()` handles the general case.
-fn volumetric_thickness(in: BlockFragmentInput) -> f32 {
-    let camera_ray_direction = camera_ray_direction(in.world_position);
-
+fn volumetric_thickness(ctx: BlockFragmentContext) -> f32 {
     // Run a minimal version of the same raycasting algorithm we use on the CPU side.
     let t_delta = vec3<f32>(
-        scale_to_integer_step_never_zero(in.position_in_cube.x, camera_ray_direction.x),
-        scale_to_integer_step_never_zero(in.position_in_cube.y, camera_ray_direction.y),
-        scale_to_integer_step_never_zero(in.position_in_cube.z, camera_ray_direction.z)
+        scale_to_integer_step_never_zero(ctx.in.position_in_cube.x, ctx.camera_ray_direction.x),
+        scale_to_integer_step_never_zero(ctx.in.position_in_cube.y, ctx.camera_ray_direction.y),
+        scale_to_integer_step_never_zero(ctx.in.position_in_cube.z, ctx.camera_ray_direction.z)
     );
     // t_delta now represents the distance, in units of
     // length(camera_ray_direction), to the next cube face. Normalize this
     // to obtain a length through the volume.
     let exit_t = min(t_delta.x, min(t_delta.y, t_delta.z));
-    return exit_t * length(camera_ray_direction);
+    return exit_t * length(ctx.camera_ray_direction);
 }
 
 /// Render a cube of uniform transparent material.
-fn shade_uniform_volumetric(in: BlockFragmentInput) -> vec4<f32> {
-    var material = get_material(in);
+fn shade_uniform_volumetric(ctx: BlockFragmentContext) -> vec4<f32> {
+    var material = get_material(ctx);
 
-    let thickness = volumetric_thickness(in);
+    let thickness = volumetric_thickness(ctx);
 
     if material.reflectance.a < 1.0 {
         // Apply volumetric opacity adjusgment.
@@ -690,34 +697,34 @@ fn shade_uniform_volumetric(in: BlockFragmentInput) -> vec4<f32> {
     }
 
     let light_from_lit_surface: vec3f =
-        material.reflectance.rgb * lighting(in) * material.reflectance.a + material.emission;
+        material.reflectance.rgb * lighting(ctx) * material.reflectance.a + material.emission;
     return vec4f(light_from_lit_surface, material.reflectance.a);
 }
 
 /// Perform ray-marching along the path through this transparent block.
-fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
-    var camera_ray_direction = camera_ray_direction(in.world_position);
+fn raymarch_volumetric(ctx: BlockFragmentContext, resolution: f32) -> vec4<f32> {
     // Fudge direction away from axis-alignedness to avoid dealing with infinities (in t_delta)
     //
     // and NaNs (in t_max). We don’t do this in our CPU raycaster, but GPU floating-point is
     // less well-behaved and we’re using a different inner loop.
     //
     // This fudge should be small enough to be visually unnoticeable.
+    var camera_ray_direction = ctx.camera_ray_direction;
     camera_ray_direction = select(
         camera_ray_direction,
         vec3f(1e-12),
         abs(camera_ray_direction) < vec3f(1e-12),
     );
 
-    let atlas_id = get_atlas_id(in);
-    let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
+    let atlas_id = get_atlas_id(ctx);
+    let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
     // TODO(volumetric): light should be obtained from the actual raymarch position, but that is
     // slow. Fix this by computing the local lighting environment in the vertex shader, then
     // interpolating across that data.
     //
     // Or, as a cheap improvement, we could sample the lighting at the *first hit* rather than the
     // cube surface. (Note that doing this must incorporate the surface normal to look good.)
-    let static_lighting = lighting(in);
+    let static_lighting = lighting(ctx);
 
     // Accumulated light along the ray's path.
     var accum_light = vec3f(0.0);
@@ -727,7 +734,7 @@ fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
     // Point we start the ray from. Start it just slightly under the surface so we don't trip
     // bounds checks.
     var initial_march_position_in_texture =
-        in.color_or_texture.xyz + camera_ray_direction / 1024.0;
+        ctx.in.color_or_texture.xyz + camera_ray_direction / 1024.0;
     // Safety step counter to avoid bugs turning into hangs.
     var step_count: u32 = 0;
 
@@ -831,14 +838,14 @@ fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
 /// `light` is the light from the scene hitting the camera.
 /// `alpha` is alpha for the output image.
 /// (`light` and `alpha` considered together should be interpreted as premultiplied.)
-fn finalize(light: vec3f, alpha: f32, in: BlockFragmentInput) -> vec4f {
+fn finalize(light: vec3f, alpha: f32, ctx: BlockFragmentContext) -> vec4f {
     let fragment_without_debug_text = vec4<f32>(
-        apply_fog_and_exposure(light, in.fog_mix, alpha, camera_ray_direction(in.world_position)),
+        apply_fog_and_exposure(light, ctx.in.fog_mix, alpha, ctx.camera_ray_direction),
         alpha,
     );
 
     if instance_debug_text {
-        let debug_text_fragment: vec4f = render_debug_text(in);
+        let debug_text_fragment: vec4f = render_debug_text(ctx);
 
         // Note: this is not a blend, but a branchless test. debug_text_fragment.a is always 0 or 1.
         return mix(
@@ -854,16 +861,26 @@ fn finalize(light: vec3f, alpha: f32, in: BlockFragmentInput) -> vec4f {
 
 // --- Entry points for block fragment shading -----------------------------------------------------
 
+fn block_fragment_common_initialization(in: BlockFragmentInput) -> BlockFragmentContext {
+    let world_position = in.world_cube + in.position_in_cube;
+    return BlockFragmentContext(
+        in,
+        world_position,
+        /* camera_ray_direction: */ world_position - camera.view_position,
+    );
+}
+
 /// Entry point for opaque geometry.
 ///
 /// Always returns alpha = 1.
 @fragment
 fn block_fragment_opaque(in: BlockFragmentInput) -> @location(0) vec4<f32> {
-    let material = get_material_antialiased_opaque(in);
-    let light_from_lit_surface: vec3f = material.reflectance.rgb * lighting(in) + material.emission;
+    let ctx = block_fragment_common_initialization(in);
+    let material = get_material_antialiased_opaque(ctx);
+    let light_from_lit_surface: vec3f = material.reflectance.rgb * lighting(ctx) + material.emission;
     
     // material alpha is ignored -- it should always be 1.0 anyway
-    return finalize(light_from_lit_surface, 1.0, in);
+    return finalize(light_from_lit_surface, 1.0, ctx);
 }
 
 // Entry point for transparency under TransparencyOption::Surface.
@@ -871,10 +888,11 @@ fn block_fragment_opaque(in: BlockFragmentInput) -> @location(0) vec4<f32> {
 // Returns premultiplied alpha.
 @fragment
 fn block_fragment_transparent_surface(in: BlockFragmentInput) -> @location(0) vec4<f32> {
-    let material = get_material(in);
+    let ctx = block_fragment_common_initialization(in);
+    let material = get_material(ctx);
     let light_from_lit_surface: vec3f =
-        material.reflectance.rgb * lighting(in) * material.reflectance.a + material.emission;
-    return finalize(light_from_lit_surface, material.reflectance.a, in);
+        material.reflectance.rgb * lighting(ctx) * material.reflectance.a + material.emission;
+    return finalize(light_from_lit_surface, material.reflectance.a, ctx);
 }
 
 /// Entry point for transparency under TransparencyOption::Volumetric.
@@ -882,23 +900,25 @@ fn block_fragment_transparent_surface(in: BlockFragmentInput) -> @location(0) ve
 /// Returns premultiplied alpha.
 @fragment
 fn block_fragment_transparent_volumetric(in: BlockFragmentInput) -> @location(0) vec4<f32> {
+    let ctx = block_fragment_common_initialization(in);
     let resolution = unpack_resolution(in.normal_and_resolution_packed);
     
     var light_from_lit_surface_and_alpha: vec4f;
     // If the resolution is 1, use the closed-form formulas; if it is not, use raymarching.
     if (resolution == 1.0) {
-        light_from_lit_surface_and_alpha = shade_uniform_volumetric(in);
+        light_from_lit_surface_and_alpha = shade_uniform_volumetric(ctx);
     } else {
-        light_from_lit_surface_and_alpha = raymarch_volumetric(in, resolution);
+        light_from_lit_surface_and_alpha = raymarch_volumetric(ctx, resolution);
     }
-    return finalize(light_from_lit_surface_and_alpha.rgb, light_from_lit_surface_and_alpha.a, in);
+    return finalize(light_from_lit_surface_and_alpha.rgb, light_from_lit_surface_and_alpha.a, ctx);
 }
 
 @fragment
 fn block_fragment_visualize_overdraw(in: BlockFragmentInput) -> @location(0) vec4<f32> {
+    let ctx = block_fragment_common_initialization(in);
     // Note that we are not doing the mathematically-simple thing of emitting 1.0 and rescaling
     // later, because that would not work if we only have Rgba8UnormSrgb render target support.
-    return finalize(vec3f(1.0/32.0), 1.0, in);
+    return finalize(vec3f(1.0/32.0), 1.0, ctx);
 }
 
 // --- Lines shader ------------------------------------------------------------
@@ -1006,13 +1026,13 @@ fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
     return text_uv_source;
 }
 
-fn render_debug_text(in: BlockFragmentInput) -> vec4f {
-    if all(in.debug_text == vec4u(0)) {
+fn render_debug_text(ctx: BlockFragmentContext) -> vec4f {
+    if all(ctx.in.debug_text == vec4u(0)) {
         // String is empty (all NULs)
         return vec4f(0.0);
     }
 
-    let text_uv = pick_text_uv(in);
+    let text_uv = pick_text_uv(ctx.in);
     let text_uv_int = vec2i(floor(text_uv));
     if (text_uv_int.y < 0) | (text_uv_int.y >= dt_font_cell_size.y) | (text_uv_int.x >= (dt_max_text_length * dt_character_spacing)) {
         // bounds check of the text
@@ -1020,7 +1040,7 @@ fn render_debug_text(in: BlockFragmentInput) -> vec4f {
     }
 
     let string_index = i32(floor(text_uv.x) / f32(dt_character_spacing)); // avoid integer division
-    let character_code: i32 = get_debug_text_character(in, string_index);
+    let character_code: i32 = get_debug_text_character(ctx.in, string_index);
     let font_atlas_cell = vec2i(character_code % 16, character_code / 16);
     let position_in_font_atlas = text_uv_int % dt_font_atlas_stride + vec2i(1, 1);
     let font_atlas_uv = font_atlas_cell * dt_font_atlas_stride + position_in_font_atlas;
