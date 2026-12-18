@@ -266,18 +266,6 @@ fn scale_to_integer_step_never_zero(s_in: f32, ds_in: f32) -> f32 {
     return result;
 }
 
-struct ClampRect {
-    min: vec3<f32>,
-    max: vec3<f32>,
-}
-fn unpack_clamp_rect(clamp_min_max: vec3<u32>) -> ClampRect {
-    let clamp_min_fixpoint = clamp_min_max & vec3<u32>(0x0000FFFFu);
-    let clamp_max_fixpoint = (clamp_min_max & vec3<u32>(0xFFFF0000u)) >> vec3<u32>(16u);
-    let clamp_min = vec3<f32>(clamp_min_fixpoint) / 2.0;
-    let clamp_max = vec3<f32>(clamp_max_fixpoint) / 2.0;
-    return ClampRect(clamp_min, clamp_max);
-}
-
 /// Given integer cube coordinates, fetch and unpack a light_texture RGB value.
 /// The alpha component corresponds to the `LightStatus` enum on the Rust side,
 /// but indirectly in a way that is useful for blending:
@@ -1035,6 +1023,18 @@ fn render_debug_text(in: BlockFragmentInput) -> vec4f {
 }
 
 // --- Data unpacking -----------------------------------------------------------------
+
+struct ClampRect {
+    min: vec3<f32>,
+    max: vec3<f32>,
+}
+fn unpack_clamp_rect(clamp_min_max: vec3<u32>) -> ClampRect {
+    let clamp_min_fixpoint = clamp_min_max & vec3<u32>(0x0000FFFFu);
+    let clamp_max_fixpoint = (clamp_min_max & vec3<u32>(0xFFFF0000u)) >> vec3<u32>(16u);
+    let clamp_min = vec3<f32>(clamp_min_fixpoint) / 2.0;
+    let clamp_max = vec3<f32>(clamp_max_fixpoint) / 2.0;
+    return ClampRect(clamp_min, clamp_max);
+}
 
 fn unpack_normal(normal_and_resolution_packed: u32) -> vec3<f32> {
     var normal = vec3<f32>(1.0);
