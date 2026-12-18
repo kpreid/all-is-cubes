@@ -125,18 +125,11 @@ struct BlockFragmentInput {
     @interpolate(flat, either)
     @location(2) world_cube: vec3<f32>,
 
-    // Vectors making up a transformation matrix from tangent space to world space,
-    // also known as a TBN (tangent, bitangent, normal) matrix.
-    // One of them is the normal vector.
-    // Both tangents are always positive.
-    //
-    // Used to look up world light data when computing interpolated light.
+    /// Same as vertex attribute `position_in_cube_and_normal_and_resolution_packed`.
+    /// The `position_in_cube` bits are present, but meaningless (since they have not been
+    /// interpolated) and should be ignored.
     @interpolate(flat, either)
-    @location(3) tangent: vec3<f32>,
-    @interpolate(flat, either)
-    @location(4) bitangent: vec3<f32>,
-    @interpolate(flat, either)
-    @location(5) normal: vec3<f32>,
+    @location(5) normal_and_resolution_packed: u32,
     
     @interpolate(perspective, centroid)
     @location(6) color_or_texture: vec4<f32>,
@@ -186,31 +179,9 @@ fn block_vertex_main(
     // Undo fixed-point scale.
     let position_in_cube = vec3<f32>(position_in_cube_fixed) / 128.0;
 
-    // Unpack normal.
-    var normal = vec3<f32>(1.0);
-    switch ((input.position_in_cube_and_normal_and_resolution_packed >> 24u) & 0xFu) {
-        case 1u { normal = vec3<f32>(-1.0, 0.0, 0.0); }
-        case 2u { normal = vec3<f32>(0.0, -1.0, 0.0); }
-        case 3u { normal = vec3<f32>(0.0, 0.0, -1.0); }
-        case 4u { normal = vec3<f32>(1.0, 0.0, 0.0); }
-        case 5u { normal = vec3<f32>(0.0, 1.0, 0.0); }
-        case 6u { normal = vec3<f32>(0.0, 0.0, 1.0); }
-        default: {}
-    }
-
     // Unpack resolution.
     let resolution =
         exp2(f32((input.position_in_cube_and_normal_and_resolution_packed >> 28u) & 0xFu));
-
-    // Generate tangents (with always positive components).
-    // TODO: Would it be better to just put this in the above switch statement?
-    // TODO: Is the always-positive rule actually needed?
-    var tangent = vec3<f32>(0.0, 1.0, 0.0);
-    var bitangent = vec3<f32>(0.0, 0.0, 1.0);
-    if normal.x == 0.0 {
-        tangent = vec3<f32>(1.0, 0.0, 0.0);
-        bitangent = abs(cross(tangent, normal));
-    }
 
     let combined_matrix = camera.projection * camera.view_matrix;
     // TODO: eventually this should become a camera-relative position, not a world position.
@@ -222,9 +193,7 @@ fn block_vertex_main(
         world_position,
         position_in_cube,
         instance_input.translation + vec3<f32>(cube),  // world_cube
-        tangent,
-        bitangent,
-        normal,
+        input.position_in_cube_and_normal_and_resolution_packed,
         input.color_or_texture,
         input.clamp_min_max,
         compute_fog(world_position),
@@ -387,14 +356,16 @@ fn interpolated_space_light(in: BlockFragmentInput) -> vec3<f32> {
     // The position we should start with for texture lookup and interpolation.
     let origin = in.world_position;
 
+    let tbn = tbn(in.normal_and_resolution_packed);
+
     // Find linear interpolation coefficients, on the tangent plane, based on where we are relative
     // to a half-cube-offset grid.
-    var mix_1: f32 = modulo(dot(origin, in.tangent) - 0.5, 1.0);
-    var mix_2: f32 = modulo(dot(origin, in.bitangent) - 0.5, 1.0);
+    var mix_1: f32 = modulo(dot(origin, tbn[0]) - 0.5, 1.0);
+    var mix_2: f32 = modulo(dot(origin, tbn[1]) - 0.5, 1.0);
 
     // Ensure that mix <= 0.5, i.e. the 'near' side below is the side we are on.
-    var dir_1: vec3<f32> = in.tangent;
-    var dir_2: vec3<f32> = in.bitangent;
+    var dir_1: vec3<f32> = tbn[0];
+    var dir_2: vec3<f32> = tbn[1];
     if mix_1 > 0.5 {
         dir_1 = dir_1 * -1.0;
         mix_1 = 1.0 - mix_1;
@@ -439,10 +410,10 @@ fn interpolated_space_light(in: BlockFragmentInput) -> vec3<f32> {
 
     // position of the surface where 0.0 is the deepest possible and 1.0 is at the face of the cube
     // TODO: this calculation can be done in the vertex shader
-    let height_in_cube = dot(in.world_position, in.normal) - dot(cube_center, in.normal) + 0.5;
+    let height_in_cube = dot(in.world_position, tbn[2]) - dot(cube_center, tbn[2]) + 0.5;
 
     let light_in_cube_in_front = fetch_and_interpolate_light_2d(
-        origin + in.normal * (1.0 - above_surface_epsilon),
+        origin + tbn[2] * (1.0 - above_surface_epsilon),
         mix_1, mix_2, sample_offset_near12, sample_offset_near1_far2, sample_offset_near2_far1,
         sample_offset_far12);
 
@@ -452,7 +423,7 @@ fn interpolated_space_light(in: BlockFragmentInput) -> vec3<f32> {
     } else {
         // 3D interpolation needed
         let light_in_same_cube = fetch_and_interpolate_light_2d(
-            origin + in.normal * above_surface_epsilon,
+            origin + tbn[2] * above_surface_epsilon,
             mix_1, mix_2, sample_offset_near12, sample_offset_near1_far2, sample_offset_near2_far1,
             sample_offset_far12);
         final_mix = mix(light_in_same_cube, light_in_cube_in_front, height_in_cube);
@@ -511,7 +482,7 @@ fn lighting(in: BlockFragmentInput) -> vec3<f32> {
         
         // LightingOption::Flat
         case 1 {
-            let origin = in.world_cube + in.normal + vec3<f32>(0.5);
+            let origin = in.world_cube + unpack_normal(in.normal_and_resolution_packed) + vec3<f32>(0.5);
             return light_texture_fetch(origin).rgb;
         }
 
@@ -1012,6 +983,7 @@ fn get_debug_text_character(in: BlockFragmentInput, index: i32) -> i32 {
 }
 
 fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
+    let tbn = tbn(in.normal_and_resolution_packed);
     var text_uv_source: vec2f;
     if in.color_or_texture[3] < -0.5 {
         // We have texture coordinates.
@@ -1019,8 +991,8 @@ fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
         let local_coord = in.color_or_texture.xyz - floor(unpack_clamp_rect(in.clamp_min_max).min);
         // Recover 2D from 3D and flip Y
         text_uv_source = vec2f(
-            dot(in.tangent, local_coord),
-            -dot(in.bitangent, local_coord),
+            dot(tbn[0], local_coord),
+            -dot(tbn[1], local_coord),
         ) * scale + vec2f(0.0, f32(dt_font_cell_size.y));
     } else {
         // We don’t have texture coordinates, so use screen coordinates.
@@ -1060,4 +1032,35 @@ fn render_debug_text(in: BlockFragmentInput) -> vec4f {
         // Background
         return vec4f(0.0, 0.0, 0.0, 1.0);
     }
+}
+
+// --- Data unpacking -----------------------------------------------------------------
+
+fn unpack_normal(normal_and_resolution_packed: u32) -> vec3<f32> {
+    var normal = vec3<f32>(1.0);
+    switch ((normal_and_resolution_packed >> 24u) & 0xFu) {
+        case 1u { normal = vec3<f32>(-1.0, 0.0, 0.0); }
+        case 2u { normal = vec3<f32>(0.0, -1.0, 0.0); }
+        case 3u { normal = vec3<f32>(0.0, 0.0, -1.0); }
+        case 4u { normal = vec3<f32>(1.0, 0.0, 0.0); }
+        case 5u { normal = vec3<f32>(0.0, 1.0, 0.0); }
+        case 6u { normal = vec3<f32>(0.0, 0.0, 1.0); }
+        default: {}
+    }
+    return normal;
+}
+
+/// Unpacks the vertex normal, then generates arbitrary tangents (always with positive components,
+/// except for the provided normal) forming a "TBN matrix".
+fn tbn(normal_and_resolution_packed: u32) -> mat3x3<f32> {
+    let normal = unpack_normal(normal_and_resolution_packed);
+
+    // TODO: Is the always-positive rule actually needed?
+    var tangent = vec3<f32>(0.0, 1.0, 0.0);
+    var bitangent = vec3<f32>(0.0, 0.0, 1.0);
+    if normal.x == 0.0 {
+        tangent = vec3<f32>(1.0, 0.0, 0.0);
+        bitangent = abs(cross(tangent, normal));
+    }
+    return mat3x3<f32>(tangent, bitangent, normal);
 }
