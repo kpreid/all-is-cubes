@@ -690,6 +690,19 @@ fn shade_uniform_volumetric(in: BlockFragmentInput) -> vec4<f32> {
 
 /// Perform ray-marching along the path through this transparent block.
 fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
+    var camera_ray_direction = in.camera_ray_direction;
+    // Fudge direction away from axis-alignedness to avoid dealing with infinities (in t_delta)
+    //
+    // and NaNs (in t_max). We don’t do this in our CPU raycaster, but GPU floating-point is
+    // less well-behaved and we’re using a different inner loop.
+    //
+    // This fudge should be small enough to be visually unnoticeable.
+    camera_ray_direction = select(
+        camera_ray_direction,
+        vec3f(1e-12),
+        abs(camera_ray_direction) < vec3f(1e-12),
+    );
+
     let atlas_id = get_atlas_id(in);
     let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
     // TODO(volumetric): light should be obtained from the actual raymarch position, but that is
@@ -708,7 +721,7 @@ fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
     // Point we start the ray from. Start it just slightly under the surface so we don't trip
     // bounds checks.
     var initial_march_position_in_texture =
-        in.color_or_texture.xyz + in.camera_ray_direction / 1024.0;
+        in.color_or_texture.xyz + camera_ray_direction / 1024.0;
     // Safety step counter to avoid bugs turning into hangs.
     var step_count: u32 = 0;
 
@@ -716,21 +729,21 @@ fn raymarch_volumetric(in: BlockFragmentInput, resolution: f32) -> vec4<f32> {
     // This is a much more densely expressed version of the Amanatides & Woo algorithm
     // also implemented at all-is-cubes-base/src/raycast.rs
     var t_max: vec3f = vec3f(
-        scale_to_integer_step(initial_march_position_in_texture.x, in.camera_ray_direction.x),
-        scale_to_integer_step(initial_march_position_in_texture.y, in.camera_ray_direction.y),
-        scale_to_integer_step(initial_march_position_in_texture.z, in.camera_ray_direction.z),
+        scale_to_integer_step(initial_march_position_in_texture.x, camera_ray_direction.x),
+        scale_to_integer_step(initial_march_position_in_texture.y, camera_ray_direction.y),
+        scale_to_integer_step(initial_march_position_in_texture.z, camera_ray_direction.z),
     );
     // t_delta is, for each axis, the change in t_max which occurs as a result of moving to a new
     // adjacent voxel in that direction.
     // TODO: review div/0 considerations
-    let t_delta: vec3f = 1.0 / abs(in.camera_ray_direction);
+    let t_delta: vec3f = 1.0 / abs(camera_ray_direction);
     // Scale factor converting “t” values to world space length values.
-    let scale_from_t_to_world_space = length(in.camera_ray_direction) / resolution;
+    let scale_from_t_to_world_space = length(camera_ray_direction) / resolution;
     // Current voxel within the texture.
     // TODO: could be integer; should it be?
     var current_voxel: vec3f = floor(initial_march_position_in_texture);
     // For each axis, change to apply to `current_voxel` when we step in that axis.
-    let step_directions: vec3f = sign(in.camera_ray_direction);
+    let step_directions: vec3f = sign(camera_ray_direction);
     // “t” distance along the ray as of the previous step.
     // Used to compute how much of the material the ray trafeled through.
     var previous_t_distance: f32 = 0.0;
