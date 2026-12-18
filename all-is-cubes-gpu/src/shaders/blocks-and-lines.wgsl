@@ -140,10 +140,9 @@ struct BlockFragmentInput {
     
     @interpolate(perspective, centroid)
     @location(6) color_or_texture: vec4<f32>,
+    /// Same format as in vertex.
     @interpolate(flat, either)
-    @location(7) clamp_min: vec3<f32>,
-    @interpolate(flat, either)
-    @location(8) clamp_max: vec3<f32>,
+    @location(7) clamp_min_max: vec3<u32>,
     
     @location(9) fog_mix: f32,
 
@@ -203,12 +202,6 @@ fn block_vertex_main(
     let resolution =
         exp2(f32((input.position_in_cube_and_normal_and_resolution_packed >> 28u) & 0xFu));
 
-    // Unpack clamp rectangle coordinates.
-    let clamp_min_fixpoint = input.clamp_min_max & vec3<u32>(0x0000FFFFu);
-    let clamp_max_fixpoint = (input.clamp_min_max & vec3<u32>(0xFFFF0000u)) >> vec3<u32>(16u);
-    let clamp_min = vec3<f32>(clamp_min_fixpoint) / 2.0;
-    let clamp_max = vec3<f32>(clamp_max_fixpoint) / 2.0;
-
     // Generate tangents (with always positive components).
     // TODO: Would it be better to just put this in the above switch statement?
     // TODO: Is the always-positive rule actually needed?
@@ -233,8 +226,7 @@ fn block_vertex_main(
         bitangent,
         normal,
         input.color_or_texture,
-        clamp_min,
-        clamp_max,
+        input.clamp_min_max,
         compute_fog(world_position),
         // Note that we do not normalize this vector: by keeping things linear, we
         // allow linear interpolation between vertices to get the right answer.
@@ -303,6 +295,18 @@ fn scale_to_integer_step_never_zero(s_in: f32, ds_in: f32) -> f32 {
     }
 
     return result;
+}
+
+struct ClampRect {
+    min: vec3<f32>,
+    max: vec3<f32>,
+}
+fn unpack_clamp_rect(clamp_min_max: vec3<u32>) -> ClampRect {
+    let clamp_min_fixpoint = clamp_min_max & vec3<u32>(0x0000FFFFu);
+    let clamp_max_fixpoint = (clamp_min_max & vec3<u32>(0xFFFF0000u)) >> vec3<u32>(16u);
+    let clamp_min = vec3<f32>(clamp_min_fixpoint) / 2.0;
+    let clamp_max = vec3<f32>(clamp_max_fixpoint) / 2.0;
+    return ClampRect(clamp_min, clamp_max);
 }
 
 /// Given integer cube coordinates, fetch and unpack a light_texture RGB value.
@@ -530,7 +534,8 @@ fn get_material(in: BlockFragmentInput) -> Material {
         // Texture coordinates.
         let atlas_id = get_atlas_id(in);
 
-        let clamped: vec3f = clamp(in.color_or_texture.xyz, in.clamp_min, in.clamp_max);
+        let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
+        let clamped: vec3f = clamp(in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
         // Note that coordinate rounding towards zero (truncation) is effectively floor(),
         // since the input is nonnegative.
         return get_material_from_texture_unfiltered(vec3i(clamped), atlas_id);
@@ -549,10 +554,11 @@ fn get_material_antialiased_opaque(in: BlockFragmentInput) -> Material {
     if in.color_or_texture[3] < -0.5 {
         // Texture coordinates.
         let atlas_id = get_atlas_id(in);
+        let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
 
         if antialiasing_option != 0 {
             let warped: vec3f = antialias_texel_coordinates(in.color_or_texture.xyz);
-            let clamped_and_warped: vec3f = clamp(warped, in.clamp_min, in.clamp_max);
+            let clamped_and_warped: vec3f = clamp(warped, clamp_rect.min, clamp_rect.max);
             let interpolated_material =
                 get_material_from_texture_linear(clamped_and_warped, atlas_id);
             if interpolated_material.reflectance.a == 1.0 {
@@ -570,7 +576,7 @@ fn get_material_antialiased_opaque(in: BlockFragmentInput) -> Material {
         
         // Non-antialiasing lookup
         {
-            let clamped: vec3f = clamp(in.color_or_texture.xyz, in.clamp_min, in.clamp_max);
+            let clamped: vec3f = clamp(in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
             // Note that coordinate rounding towards zero (truncation) is effectively floor(),
             // since the input is nonnegative.
             return get_material_from_texture_unfiltered(vec3i(clamped), atlas_id);
@@ -730,6 +736,7 @@ fn shade_uniform_volumetric(in: BlockFragmentInput) -> vec4<f32> {
 /// Perform ray-marching along the path through this transparent block.
 fn raymarch_volumetric(in: BlockFragmentInput) -> vec4<f32> {
     let atlas_id = get_atlas_id(in);
+    let clamp_rect = unpack_clamp_rect(in.clamp_min_max);
     // TODO(volumetric): light should be obtained from the actual raymarch position, but that is
     // slow. Fix this by computing the local lighting environment in the vertex shader, then
     // interpolating across that data.
@@ -774,7 +781,7 @@ fn raymarch_volumetric(in: BlockFragmentInput) -> vec4<f32> {
     var previous_t_distance: f32 = 0.0;
 
     while accum_transmittance > 1e-4 && all(
-        (current_voxel >= in.clamp_min) & (current_voxel < in.clamp_max)
+        (current_voxel >= clamp_rect.min) & (current_voxel < clamp_rect.max)
     ) {
         step_count += 1;
         if step_count > 100 {
@@ -1009,7 +1016,7 @@ fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
     if in.color_or_texture[3] < -0.5 {
         // We have texture coordinates.
         let scale = (128.0 / in.resolution);
-        let local_coord = in.color_or_texture.xyz - floor(in.clamp_min);
+        let local_coord = in.color_or_texture.xyz - floor(unpack_clamp_rect(in.clamp_min_max).min);
         // Recover 2D from 3D and flip Y
         text_uv_source = vec2f(
             dot(in.tangent, local_coord),
