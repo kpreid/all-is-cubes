@@ -188,7 +188,8 @@ fn block_vertex_main(
         input.color_or_texture,
         input.clamp_min_max,
         compute_fog(world_position),
-        instance_input.debug_text,
+        // makes data obviously constant if not needed
+        select(vec4u(0), instance_input.debug_text, instance_debug_text),
     );
 }
 
