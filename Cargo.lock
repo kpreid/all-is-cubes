@@ -3809,14 +3809,13 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-back"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d7a82f4ad32d3fa01628194eaf5615f9563d1108387483eaa2686aa7be5cef0"
+version = "0.6.0"
+source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.1",
  "half",
- "mutants 0.0.4",
+ "mutants 0.0.3",
  "naga",
  "once_cell",
  "proc-macro2",
@@ -3824,9 +3823,8 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-embed"
-version = "0.3.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "567cb5a0eb0f23a919623c41bea4f9928b75344115b97dcc07ca7606d82fcea5"
+version = "0.3.4"
+source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
 dependencies = [
  "naga-rust-macros",
  "naga-rust-rt",
@@ -3834,9 +3832,8 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-macros"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32c8729e7e7c4f652fbdb8511339278884b83136a7b4de261f09c0f829dae63b"
+version = "0.6.0"
+source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
 dependencies = [
  "litrs",
  "naga",
@@ -3846,12 +3843,11 @@ dependencies = [
 
 [[package]]
 name = "naga-rust-rt"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58d5d4540a756ebbba0af22c761205ccd200c49e207ee58a9ca5f7f691e81c57"
+version = "0.5.0"
+source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
 dependencies = [
  "bytemuck",
- "mutants 0.0.4",
+ "mutants 0.0.3",
  "num-traits",
  "paste",
 ]
