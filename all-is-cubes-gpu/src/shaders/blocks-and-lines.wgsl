@@ -110,6 +110,8 @@ fn compute_fog(world_position: vec3<f32>) -> f32 {
 
 // --- Block vertex shader ----------------------------------------------------
 
+const VERTEX_COLOR_ATLAS_ID: u32 = 0xFFFFFF;
+
 /// Vertex-to-fragment data for blocks
 struct BlockFragmentInput {
     @builtin(position) clip_position: vec4<f32>,
@@ -123,11 +125,11 @@ struct BlockFragmentInput {
     @interpolate(flat, either)
     @location(2) world_cube: vec3<f32>,
 
-    /// Same as vertex attribute `position_in_cube_and_normal_and_resolution_packed`.
-    /// The `position_in_cube` bits are present, but meaningless (since they have not been
-    /// interpolated) and should be ignored.
+    /// Texture atlas ID in the lowest 24 bits; remaining bits same as in
+    /// `position_in_cube_and_normal_and_resolution_packed`.
+    /// Vertex color is denoted as an atlas ID of VERTEX_COLOR_ATLAS_ID.
     @interpolate(flat, either)
-    @location(5) normal_and_resolution_packed: u32,
+    @location(5) atlas_id_and_normal_and_resolution_packed: u32,
     
     @interpolate(perspective, centroid)
     @location(6) color_or_texture: vec4<f32>,
@@ -173,6 +175,20 @@ fn block_vertex_main(
     // Unpack resolution.
     let resolution =
         unpack_resolution(input.position_in_cube_and_normal_and_resolution_packed);
+    
+    // Unpack texture atlas ID.
+    var atlas_id: u32;
+    if input.color_or_texture[3] < -0.5 {
+        atlas_id = u32(round(-input.color_or_texture[3] - 1.0));
+    } else {
+        atlas_id = VERTEX_COLOR_ATLAS_ID;
+    }
+
+    // Repack atlas ID to replace position_in_cube.
+    // The new layout is `atlas_id << 0 | normal << 24 | resolution << 28`.
+    let atlas_id_and_normal_and_resolution_packed =
+        (u32(atlas_id) & 0xFFFFFFu) 
+        | (input.position_in_cube_and_normal_and_resolution_packed & ~0xFFFFFFu);
 
     let combined_matrix = camera.projection * camera.view_matrix;
     let world_cube = vec3<f32>(cube) + instance_input.translation;
@@ -184,7 +200,7 @@ fn block_vertex_main(
         combined_matrix * vec4<f32>(world_position, 1.0), // clip_position
         position_in_cube,
         world_cube,  // world_cube
-        input.position_in_cube_and_normal_and_resolution_packed,
+        atlas_id_and_normal_and_resolution_packed,
         input.color_or_texture,
         input.clamp_min_max,
         compute_fog(world_position),
@@ -349,7 +365,7 @@ fn interpolated_space_light(ctx: BlockFragmentContext) -> vec3<f32> {
     // The position we should start with for texture lookup and interpolation.
     let origin = ctx.world_position;
 
-    let tbn = tbn(ctx.in.normal_and_resolution_packed);
+    let tbn = tbn(ctx.in.atlas_id_and_normal_and_resolution_packed);
 
     // Find linear interpolation coefficients, on the tangent plane, based on where we are relative
     // to a half-cube-offset grid.
@@ -475,7 +491,10 @@ fn lighting(ctx: BlockFragmentContext) -> vec3<f32> {
         
         // LightingOption::Flat
         case 1 {
-            let origin = ctx.in.world_cube + unpack_normal(ctx.in.normal_and_resolution_packed) + vec3<f32>(0.5);
+            let origin =
+                ctx.in.world_cube
+                + unpack_normal(ctx.in.atlas_id_and_normal_and_resolution_packed)
+                + vec3<f32>(0.5);
             return light_texture_fetch(origin).rgb;
         }
 
@@ -494,7 +513,8 @@ struct Material {
 // Get the material details from vertex color or texture lookup.
 // Does not apply texel edge antialiasing.
 fn get_material(ctx: BlockFragmentContext) -> Material {
-    if ctx.in.color_or_texture[3] < -0.5 {
+    let atlas_id = get_atlas_id(ctx);
+    if atlas_id != VERTEX_COLOR_ATLAS_ID {
         // Texture coordinates.
         let atlas_id = get_atlas_id(ctx);
 
@@ -515,9 +535,9 @@ fn get_material(ctx: BlockFragmentContext) -> Material {
 /// This function only produces correct results when the texels belonging to the surface
 /// have alpha = 1 and all other texels nearby have alpha ≠ 1.
 fn get_material_antialiased_opaque(ctx: BlockFragmentContext) -> Material {
-    if ctx.in.color_or_texture[3] < -0.5 {
+    let atlas_id = get_atlas_id(ctx);
+    if atlas_id != VERTEX_COLOR_ATLAS_ID {
         // Texture coordinates.
-        let atlas_id = get_atlas_id(ctx);
         let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
 
         if antialiasing_option != 0 {
@@ -551,23 +571,23 @@ fn get_material_antialiased_opaque(ctx: BlockFragmentContext) -> Material {
     }
 }
 
-/// Get the texture atlas ID that `get_material_from_texture` uses.
-/// Must only be called if `in` is already known to be using textures.
-fn get_atlas_id(ctx: BlockFragmentContext) -> i32 {
-    return i32(round(-ctx.in.color_or_texture[3] - 1.0));
+/// Get the texture atlas ID that `get_material_from_texture` uses, or
+/// `VERTEX_COLOR_ATLAS_ID` if using vertex color.
+fn get_atlas_id(ctx: BlockFragmentContext) -> u32 {
+    return ctx.in.atlas_id_and_normal_and_resolution_packed & 0xFFFFFFu;
 }
 
 /// Read material details from textures, without filtering.
 /// The input coordinates are in units of texels, not 0-1.
-fn get_material_from_texture_unfiltered(texcoord: vec3<i32>, atlas_id: i32) -> Material {    
+fn get_material_from_texture_unfiltered(texcoord: vec3<i32>, atlas_id: u32) -> Material {    
     // Read texture; using textureLoad because our coordinates are in units of texels
     // and we don't want any filtering or wrapping, so using a sampler gives no benefit.
-    if atlas_id == 1 {
+    if atlas_id == 1u {
         return Material(
             textureLoad(block_g1_reflectance, texcoord, 0),
             textureLoad(block_g1_emission, texcoord, 0).rgb,
         );
-    } else if atlas_id == 0 {
+    } else if atlas_id == 0u {
         return Material(
             textureLoad(block_g0_reflectance, texcoord, 0),
             vec3<f32>(0.0),
@@ -583,7 +603,7 @@ fn get_material_from_texture_unfiltered(texcoord: vec3<i32>, atlas_id: i32) -> M
 
 /// Read material details from textures, with linear filtering.
 /// The input coordinates are in units of texels, not 0-1.
-fn get_material_from_texture_linear(texcoord_t: vec3<f32>, atlas_id: i32) -> Material {
+fn get_material_from_texture_linear(texcoord_t: vec3<f32>, atlas_id: u32) -> Material {
     if atlas_id == 1 {
         let d = vec3f(textureDimensions(block_g1_reflectance));
         let texcoord_s = texcoord_t / d;
@@ -610,8 +630,8 @@ fn get_material_from_texture_linear(texcoord_t: vec3<f32>, atlas_id: i32) -> Mat
 /// transform them nonlinearly so that when given to a linear texture sampler,
 /// the output acts like a nearest sampler except with antialiased edges between texels.
 @diagnostic(off,derivative_uniformity)
-// @diagnostic allows us to use `fwidth()` despite the `if in.color_or_texture[3] < -0.5`
-// in the caller, which will always be uniform in correct input data.
+// @diagnostic allows us to use `fwidth()` despite branching on the `atlas_id` value
+// (which is always uniform but might not be allowed as such).
 fn antialias_texel_coordinates(texel_coordinates: vec3<f32>) -> vec3<f32> {
     // Antialiasing technique by Inigo Quilez
     // see https://www.shadertoy.com/view/MllBWf (user comments)
@@ -902,7 +922,7 @@ fn block_fragment_transparent_surface(in: BlockFragmentInput) -> @location(0) ve
 @fragment
 fn block_fragment_transparent_volumetric(in: BlockFragmentInput) -> @location(0) vec4<f32> {
     let ctx = block_fragment_common_initialization(in);
-    let resolution = unpack_resolution(in.normal_and_resolution_packed);
+    let resolution = unpack_resolution(in.atlas_id_and_normal_and_resolution_packed);
     
     var light_from_lit_surface_and_alpha: vec4f;
     // If the resolution is 1, use the closed-form formulas; if it is not, use raymarching.
@@ -1009,11 +1029,11 @@ fn get_debug_text_character(in: BlockFragmentInput, index: i32) -> i32 {
 }
 
 fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
-    let tbn = tbn(in.normal_and_resolution_packed);
+    let tbn = tbn(in.atlas_id_and_normal_and_resolution_packed);
     var text_uv_source: vec2f;
     if in.color_or_texture[3] < -0.5 {
         // We have texture coordinates.
-        let scale = (128.0 / unpack_resolution(in.normal_and_resolution_packed));
+        let scale = (128.0 / unpack_resolution(in.atlas_id_and_normal_and_resolution_packed));
         let local_coord = in.color_or_texture.xyz - floor(unpack_clamp_rect(in.clamp_min_max).min);
         // Recover 2D from 3D and flip Y
         text_uv_source = vec2f(
@@ -1074,9 +1094,9 @@ fn unpack_clamp_rect(clamp_min_max: vec3<u32>) -> ClampRect {
     return ClampRect(clamp_min, clamp_max);
 }
 
-fn unpack_normal(normal_and_resolution_packed: u32) -> vec3<f32> {
+fn unpack_normal(atlas_id_and_normal_and_resolution_packed: u32) -> vec3<f32> {
     var normal = vec3<f32>(1.0);
-    switch ((normal_and_resolution_packed >> 24u) & 0xFu) {
+    switch ((atlas_id_and_normal_and_resolution_packed >> 24u) & 0xFu) {
         case 1u { normal = vec3<f32>(-1.0, 0.0, 0.0); }
         case 2u { normal = vec3<f32>(0.0, -1.0, 0.0); }
         case 3u { normal = vec3<f32>(0.0, 0.0, -1.0); }
@@ -1090,8 +1110,8 @@ fn unpack_normal(normal_and_resolution_packed: u32) -> vec3<f32> {
 
 /// Unpacks the vertex normal, then generates arbitrary tangents (always with positive components,
 /// except for the provided normal) forming a "TBN matrix".
-fn tbn(normal_and_resolution_packed: u32) -> mat3x3<f32> {
-    let normal = unpack_normal(normal_and_resolution_packed);
+fn tbn(atlas_id_and_normal_and_resolution_packed: u32) -> mat3x3<f32> {
+    let normal = unpack_normal(atlas_id_and_normal_and_resolution_packed);
 
     // TODO: Is the always-positive rule actually needed?
     var tangent = vec3<f32>(0.0, 1.0, 0.0);
@@ -1103,6 +1123,6 @@ fn tbn(normal_and_resolution_packed: u32) -> mat3x3<f32> {
     return mat3x3<f32>(tangent, bitangent, normal);
 }
 
-fn unpack_resolution(normal_and_resolution_packed: u32) -> f32 {
-    return exp2(f32((normal_and_resolution_packed >> 28u) & 0xFu));
+fn unpack_resolution(atlas_id_and_normal_and_resolution_packed: u32) -> f32 {
+    return exp2(f32((atlas_id_and_normal_and_resolution_packed >> 28u) & 0xFu));
 }
