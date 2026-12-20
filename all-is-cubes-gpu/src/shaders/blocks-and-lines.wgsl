@@ -14,9 +14,9 @@ override instance_debug_text: bool = true;
 /// data for rendering [`Space`], which hasn't yet demonstrated enough distinction
 /// to be worth putting in a separate buffer.
 struct ShaderSpaceCamera {
-    projection: mat4x4<f32>,
-    inverse_projection: mat4x4<f32>,
-    view_matrix: mat4x4<f32>,
+    eye_to_clip_matrix: mat4x4<f32>,
+    clip_to_eye_matrix: mat4x4<f32>,
+    world_to_eye_matrix: mat4x4<f32>,
     // --- 16-byte aligned point ---
     /// Eye position in world coordinates. Used for computing distance in volumetric rendering.
     view_position: vec3<f32>,
@@ -187,7 +187,7 @@ fn block_vertex_main(
         (u32(atlas_id) & 0xFFFFFFu) 
         | (input.position_in_cube_and_normal_and_resolution_packed & ~0xFFFFFFu);
 
-    let combined_matrix = camera.projection * camera.view_matrix;
+    let combined_matrix = camera.eye_to_clip_matrix * camera.world_to_eye_matrix;
     let world_cube = vec3<f32>(cube) + instance_input.translation;
     // TODO: eventually this should become a camera-relative position, not a world position,
     // to avoid precision issues.
@@ -956,7 +956,7 @@ fn lines_vertex(
     input: WgpuLinesVertex,
 ) -> LinesFragmentInput {
     return LinesFragmentInput(
-        camera.projection * camera.view_matrix * vec4<f32>(input.position, 1.0),
+        camera.eye_to_clip_matrix * camera.world_to_eye_matrix * vec4<f32>(input.position, 1.0),
         input.color,
         compute_fog(input.position),
     );
@@ -994,15 +994,15 @@ fn skybox_vertex(
     // Construct the transpose (inverse) view rotation
     // to find the ray direction starting from our NDC-space triangle points.
     let inverse_view = transpose(mat3x3<f32>(
-        camera.view_matrix[0].xyz,
-        camera.view_matrix[1].xyz,
-        camera.view_matrix[2].xyz));
+        camera.world_to_eye_matrix[0].xyz,
+        camera.world_to_eye_matrix[1].xyz,
+        camera.world_to_eye_matrix[2].xyz));
 
     let position = fullscreen_vertex_position(vertex_index);
 
     return SkyboxFragmentInput(
         position,
-        inverse_view * (camera.inverse_projection * position).xyz,
+        inverse_view * (camera.clip_to_eye_matrix * position).xyz,
     );
 }
 

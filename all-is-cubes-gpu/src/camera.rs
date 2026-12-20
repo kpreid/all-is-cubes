@@ -33,17 +33,17 @@ impl ShaderSpaceCamera {
             /* FogOption::None | */ _ => (0.0, f32::INFINITY),
         };
 
-        let projection_matrix = camera.projection_matrix();
+        let eye_to_clip_matrix = camera.projection_matrix();
 
         // If the matrix isn't invertible, then what we're rendering must be degenerate (e.g.
         // zero FOV), so use a mostly harmless placeholder.
-        let inverse_projection =
-            convert_matrix(projection_matrix.inverse().unwrap_or(Transform3D::identity()));
+        let clip_to_eye_matrix =
+            convert_matrix(eye_to_clip_matrix.inverse().unwrap_or(Transform3D::identity()));
 
         Self {
-            projection: convert_matrix(projection_matrix),
-            inverse_projection,
-            view_matrix: convert_matrix(camera.view_matrix()),
+            eye_to_clip_matrix: convert_matrix(eye_to_clip_matrix),
+            clip_to_eye_matrix,
+            world_to_eye_matrix: convert_matrix(camera.view_matrix()),
             view_position: camera.view_position().map(|s| s as f32).to_vector().to_array().into(),
 
             fog_mode_blend,

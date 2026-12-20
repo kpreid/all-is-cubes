@@ -4,7 +4,7 @@
 
 /// Mirrors `struct RerunCopyCamera` on the Rust side.
 struct RerunCopyCamera {
-    inverse_projection: mat4x4<f32>,
+    clip_to_eye_matrix: mat4x4<f32>,
 }
 
 // This group is named rerun_copy_layout in the code.
@@ -58,8 +58,8 @@ fn linearize_depth_value(depth_texel: f32) -> f32 {
         //
         // This particular technique for depth unprojection was recommended by
         // @jasperrlz:matrix.org in the WebGPU Matrix chat room.
-        let ipz = camera.inverse_projection[2];
-        let ipw = camera.inverse_projection[3];
+        let ipz = camera.clip_to_eye_matrix[2];
+        let ipw = camera.clip_to_eye_matrix[3];
         return -(depth_texel * ipz.z + ipw.z) / (depth_texel * ipz.w + ipw.w);
     }
 }
