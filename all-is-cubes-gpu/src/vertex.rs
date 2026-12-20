@@ -1,6 +1,7 @@
 use core::fmt::{self, Write as _};
 
 use descriptive_unwrap::{OptionExt as _, ResultExt as _};
+use half::f16;
 
 use all_is_cubes::block::Resolution;
 use all_is_cubes::euclid::{Box3D, Point3D, Vector3D};
@@ -116,9 +117,7 @@ pub(crate) struct BColor {
     /// * If `[3]` is negative, then the first three components are 3D texture coordinates,
     ///   stored in texel units rather than normalized 0-1 units, and the fourth component
     ///   is the `(-1 - atlas_id)` where `atlas_id` identifies which texture atlas to use.
-    ///
-    /// Design note: It would be adequate to use `f16` here, but that's a WebGPU optional extension.
-    color_or_texture: [f32; 4],
+    color_or_texture: [f16; 4],
 
     /// Interpolated texture coordinates are clamped to be within these ranges,
     /// to avoid bleeding.
@@ -191,7 +190,7 @@ impl BColor {
         array_stride: size_of::<Self>() as wgpu::BufferAddress,
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &wgpu::vertex_attr_array![
-            2 => Float32x4, // color_or_texture
+            2 => Uint32x2, // color_or_texture, f16s packed into u32s
             3 => Uint32x3, // clamp_min_max
             // location numbers must not clash with WgpuInstanceData
         ],
@@ -227,7 +226,7 @@ impl Vertex for BPosition {
             mesh::Coloring::Solid(color) => {
                 let mut color_attribute: [f32; 4] = color.into();
                 // Clamp out-of-range alpha values so they fit into the
-                // VertexColorOrTexture protocol (not less than zero).
+                // vertex-color-or-texture protocol (not less than zero).
                 color_attribute[3] = color_attribute[3].clamp(0., 1.);
                 (
                     BPosition {
@@ -236,7 +235,7 @@ impl Vertex for BPosition {
                             position_in_cube_and_normal_packed,
                     },
                     BColor {
-                        color_or_texture: color_attribute,
+                        color_or_texture: color_attribute.map(f16::from_f32),
                         clamp_min_max: [0, 0, 0],
                     },
                 )
@@ -260,7 +259,7 @@ impl Vertex for BPosition {
                         tc.x.into(),
                         tc.y.into(),
                         tc.z.into(),
-                        -1.0 - f32::from(atlas_id),
+                        f16::NEG_ONE - f16::from(atlas_id),
                     ],
                     clamp_min_max: clamp_box.min.zip(clamp_box.max, FixTexCoord::pack).into(),
                 },
@@ -310,19 +309,20 @@ impl fmt::Debug for BPosition {
 impl fmt::Debug for BColor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut ds = f.debug_struct("BColor");
-        let alpha_or_atlas = self.color_or_texture[3];
+        let color_or_texture = self.color_or_texture.map(f16::to_f32);
+        let alpha_or_atlas = color_or_texture[3];
         if alpha_or_atlas <= -1.0 && alpha_or_atlas.floor() == alpha_or_atlas {
             // texture
             let clamp = self.clamp_box();
             ds.field("atlas_id", &(-1 - alpha_or_atlas as i64));
-            ds.field("tc", &NoAlternateDebug(&self.color_or_texture[..3]));
+            ds.field("tc", &NoAlternateDebug(&color_or_texture[..3]));
             ds.field("clamp_min", &NoAlternateDebug(clamp.min));
             ds.field("clamp_max", &NoAlternateDebug(clamp.max));
         } else if (0.0..=1.0).contains(&alpha_or_atlas) {
             let color = Rgba::new(
-                self.color_or_texture[0],
-                self.color_or_texture[1],
-                self.color_or_texture[2],
+                color_or_texture[0],
+                color_or_texture[1],
+                color_or_texture[2],
                 alpha_or_atlas,
             );
             ds.field("rgba", &color);
@@ -476,6 +476,12 @@ impl From<FixTexCoord> for f32 {
     }
 }
 
+impl From<FixTexCoord> for f16 {
+    fn from(tc: FixTexCoord) -> Self {
+        f16::from_f32(f32::from(tc.0)) / f16::from(2u8)
+    }
+}
+
 // -------------------------------------------------------------------------------------------------
 
 /// Packs text into the WGSL-compatible `debug_text: vec4<u32>` format.
@@ -530,7 +536,7 @@ mod tests {
     #[test]
     fn vertex_size() {
         assert_eq!(size_of::<BPosition>(), 8);
-        assert_eq!(size_of::<BColor>(), 28);
+        assert_eq!(size_of::<BColor>(), 20);
         assert_eq!(size_of::<WgpuLinesVertex>(), 28);
     }
 

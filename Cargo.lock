@@ -3810,7 +3810,7 @@ dependencies = [
 [[package]]
 name = "naga-rust-back"
 version = "0.6.0"
-source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
+source = "git+https://github.com/kpreid/naga-rust/?rev=35e6ceb0fded76dd0bfcc7704fa097203dfe8046#35e6ceb0fded76dd0bfcc7704fa097203dfe8046"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.1",
@@ -3824,7 +3824,7 @@ dependencies = [
 [[package]]
 name = "naga-rust-embed"
 version = "0.3.4"
-source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
+source = "git+https://github.com/kpreid/naga-rust/?rev=35e6ceb0fded76dd0bfcc7704fa097203dfe8046#35e6ceb0fded76dd0bfcc7704fa097203dfe8046"
 dependencies = [
  "naga-rust-macros",
  "naga-rust-rt",
@@ -3833,7 +3833,7 @@ dependencies = [
 [[package]]
 name = "naga-rust-macros"
 version = "0.6.0"
-source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
+source = "git+https://github.com/kpreid/naga-rust/?rev=35e6ceb0fded76dd0bfcc7704fa097203dfe8046#35e6ceb0fded76dd0bfcc7704fa097203dfe8046"
 dependencies = [
  "litrs",
  "naga",
@@ -3844,9 +3844,10 @@ dependencies = [
 [[package]]
 name = "naga-rust-rt"
 version = "0.5.0"
-source = "git+https://github.com/kpreid/naga-rust/?rev=87e0fdc06d9a24c629304ca525ab18b0de139088#87e0fdc06d9a24c629304ca525ab18b0de139088"
+source = "git+https://github.com/kpreid/naga-rust/?rev=35e6ceb0fded76dd0bfcc7704fa097203dfe8046#35e6ceb0fded76dd0bfcc7704fa097203dfe8046"
 dependencies = [
  "bytemuck",
+ "half",
  "mutants 0.0.3",
  "num-traits",
  "paste",

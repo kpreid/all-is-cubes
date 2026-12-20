@@ -36,7 +36,7 @@ struct ShaderSpaceCamera {
 struct WgpuBlockVertex {
     @location(0) cube_packed: u32,
     @location(1) position_in_cube_and_normal_and_resolution_packed: u32,
-    @location(2) color_or_texture: vec4<f32>,
+    @location(2) color_or_texture_packed: vec2<u32>,
     @location(3) clamp_min_max: vec3<u32>,
 }
 
@@ -173,10 +173,16 @@ fn block_vertex_main(
     // Undo fixed-point scale.
     let position_in_cube = vec3<f32>(position_in_cube_fixed) / 128.0;
 
+    // Unpack color_or_texture f16s.
+    let color_or_texture = vec4f(
+        unpack2x16float(input.color_or_texture_packed.x),
+        unpack2x16float(input.color_or_texture_packed.y),
+    );
+
     // Unpack texture atlas ID.
     var atlas_id: u32;
-    if input.color_or_texture[3] < -0.5 {
-        atlas_id = u32(round(-input.color_or_texture[3] - 1.0));
+    if color_or_texture[3] < -0.5 {
+        atlas_id = u32(round(-color_or_texture[3] - 1.0));
     } else {
         atlas_id = VERTEX_COLOR_ATLAS_ID;
     }
@@ -197,7 +203,7 @@ fn block_vertex_main(
         world_cube,
         position_in_cube,
         atlas_id_and_normal_and_resolution_packed,
-        input.color_or_texture,
+        color_or_texture,
         input.clamp_min_max,
         compute_fog(world_position),
         // select() makes data obviously constant if not needed
