@@ -2,12 +2,11 @@
 
 use alloc::sync::Arc;
 use core::fmt;
-use core::time::Duration;
 
 use descriptive_unwrap::ResultExt as _;
 use strum::EnumCount;
 
-use all_is_cubes::util::{Refmt as _, StatusText};
+use all_is_cubes::util::StatusText;
 
 use crate::glue::buffer_size_of;
 
@@ -54,7 +53,7 @@ pub(crate) struct TimestampInterpretation {
 pub(crate) struct Queries {
     shared: Arc<Shared>,
 
-    timestamp_to_seconds: f64,
+    timestamp_to_milliseconds: f32,
 
     pub(crate) query_set: wgpu::QuerySet,
 
@@ -81,11 +80,11 @@ struct Shared {
 
 impl Queries {
     pub(crate) fn new(device: &wgpu::Device, timestamp_period: f32) -> Self {
-        let timestamp_to_seconds = f64::from(timestamp_period) / 1e9 /* ns to s */;
+        let timestamp_to_milliseconds = timestamp_period / 1e6 /* ns to ms */;
         let (read_buffer_tx, read_buffer_rx) = flume::bounded(20);
         let (read_data_tx, read_data_rx) = flume::bounded(20);
         Self {
-            timestamp_to_seconds,
+            timestamp_to_milliseconds,
             query_set: device.create_query_set(&wgpu::QuerySetDescriptor {
                 label: Some("Queries::query_set"),
                 ty: wgpu::QueryType::Timestamp,
@@ -174,7 +173,7 @@ impl Queries {
         if let Some(latest) = new_data {
             self.latest_received_data = Some(GpuTimes::from_timestamp_queries(
                 latest,
-                self.timestamp_to_seconds,
+                self.timestamp_to_milliseconds,
                 interpretation,
             ));
         }
@@ -189,16 +188,16 @@ impl Queries {
 /// Part of [`crate::DrawInfo`]. Produced by [`Queries::latest()`].
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct GpuTimes {
-    world_render_pass: Duration,
-    ui_render_pass: Duration,
-    rt_reproject: Option<Duration>,
-    rt_gap_fill: Option<Duration>,
-    bloom: Option<Duration>,
-    postprocess: Duration,
+    world_render_pass: GpuDuration,
+    ui_render_pass: GpuDuration,
+    rt_reproject: Option<GpuDuration>,
+    rt_gap_fill: Option<GpuDuration>,
+    bloom: Option<GpuDuration>,
+    postprocess: GpuDuration,
 }
 
 impl all_is_cubes::util::Fmt<StatusText> for GpuTimes {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>, fopt: &StatusText) -> fmt::Result {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>, _: &StatusText) -> fmt::Result {
         let Self {
             world_render_pass,
             ui_render_pass,
@@ -207,22 +206,17 @@ impl all_is_cubes::util::Fmt<StatusText> for GpuTimes {
             bloom,
             postprocess,
         } = self;
-        write!(
-            fmt,
-            "draw world {}, ui {}, ",
-            world_render_pass.refmt(fopt),
-            ui_render_pass.refmt(fopt),
-        )?;
+        write!(fmt, "draw world {world_render_pass}, ui {ui_render_pass}, ")?;
         if let Some(rt_reproject) = rt_reproject {
-            write!(fmt, "reproject {}, ", rt_reproject.refmt(fopt))?;
+            write!(fmt, "reproject {rt_reproject}, ")?;
         }
         if let Some(rt_gap_fill) = rt_gap_fill {
-            write!(fmt, "gap fill {}, ", rt_gap_fill.refmt(fopt))?;
+            write!(fmt, "gap fill {rt_gap_fill}, ")?;
         }
         if let Some(bloom) = bloom {
-            write!(fmt, "bloom {}, ", bloom.refmt(fopt))?;
+            write!(fmt, "bloom {bloom}, ")?;
         }
-        write!(fmt, "postprocess {}", postprocess.refmt(fopt))?;
+        write!(fmt, "postprocess {postprocess}")?;
         Ok(())
     }
 }
@@ -231,15 +225,20 @@ impl GpuTimes {
     #[allow(clippy::needless_pass_by_value)]
     fn from_timestamp_queries(
         timestamps: [u64; Query::COUNT],
-        timestamp_to_seconds: f64,
+        timestamp_to_milliseconds: f32,
         interpretation: TimestampInterpretation,
     ) -> Self {
-        let fetch = |beginning: Query, end: Query| -> Duration {
-            Duration::try_from_secs_f64(
-                timestamps[end as usize].saturating_sub(timestamps[beginning as usize]) as f64
-                    * timestamp_to_seconds,
+        let fetch = |beginning: Query, end: Query| -> GpuDuration {
+            let timestamp_end = timestamps[end as usize];
+            let timestamp_beginning = timestamps[beginning as usize];
+            GpuDuration(
+                if let Some(difference) = timestamp_end.checked_sub(timestamp_beginning) {
+                    difference as f32
+                } else {
+                    let negative_difference = timestamp_beginning - timestamp_end;
+                    -(negative_difference as f32)
+                } * timestamp_to_milliseconds,
             )
-            .unwrap_or(Duration::MAX) // TODO: better error indicator
         };
 
         Self {
@@ -257,5 +256,17 @@ impl GpuTimes {
             bloom: interpretation.bloom_present.then(|| fetch(Query::BeginBloom, Query::EndBloom)),
             postprocess: fetch(Query::BeginPostprocess, Query::EndPostprocess),
         }
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+
+/// Amount of time derived from a GPU timestamp comparison.
+#[derive(Clone, Copy, Debug, Default)]
+struct GpuDuration(f32);
+
+impl fmt::Display for GpuDuration {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:5.2?} ms", self.0)
     }
 }
