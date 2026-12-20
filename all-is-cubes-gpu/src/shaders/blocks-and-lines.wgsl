@@ -173,10 +173,6 @@ fn block_vertex_main(
     // Undo fixed-point scale.
     let position_in_cube = vec3<f32>(position_in_cube_fixed) / 128.0;
 
-    // Unpack resolution.
-    let resolution =
-        unpack_resolution(input.position_in_cube_and_normal_and_resolution_packed);
-    
     // Unpack texture atlas ID.
     var atlas_id: u32;
     if input.color_or_texture[3] < -0.5 {
