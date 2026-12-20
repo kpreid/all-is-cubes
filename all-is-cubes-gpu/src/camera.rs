@@ -41,7 +41,7 @@ impl ShaderSpaceCamera {
             convert_matrix(eye_to_clip_matrix.inverse().unwrap_or(Transform3D::identity()));
 
         Self {
-            eye_to_clip_matrix: convert_matrix(eye_to_clip_matrix),
+            world_to_clip_matrix: convert_matrix(camera.view_matrix().then(&eye_to_clip_matrix)),
             clip_to_eye_matrix,
             world_to_eye_matrix: convert_matrix(camera.view_matrix()),
             view_position: camera.view_position().map(|s| s as f32).to_vector().to_array().into(),

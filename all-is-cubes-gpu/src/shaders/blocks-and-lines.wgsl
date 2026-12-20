@@ -14,7 +14,7 @@ override instance_debug_text: bool = true;
 /// data for rendering [`Space`], which hasn't yet demonstrated enough distinction
 /// to be worth putting in a separate buffer.
 struct ShaderSpaceCamera {
-    eye_to_clip_matrix: mat4x4<f32>,
+    world_to_clip_matrix: mat4x4<f32>,
     clip_to_eye_matrix: mat4x4<f32>,
     world_to_eye_matrix: mat4x4<f32>,
     // --- 16-byte aligned point ---
@@ -187,14 +187,13 @@ fn block_vertex_main(
         (u32(atlas_id) & 0xFFFFFFu) 
         | (input.position_in_cube_and_normal_and_resolution_packed & ~0xFFFFFFu);
 
-    let combined_matrix = camera.eye_to_clip_matrix * camera.world_to_eye_matrix;
     let world_cube = vec3<f32>(cube) + instance_input.translation;
     // TODO: eventually this should become a camera-relative position, not a world position,
     // to avoid precision issues.
     let world_position = world_cube + position_in_cube;
 
     return BlockFragmentInput(
-        combined_matrix * vec4<f32>(world_position, 1.0), // clip_position
+        camera.world_to_clip_matrix * vec4f(world_position, 1.0), // clip_position
         world_cube,
         position_in_cube,
         atlas_id_and_normal_and_resolution_packed,
@@ -956,7 +955,7 @@ fn lines_vertex(
     input: WgpuLinesVertex,
 ) -> LinesFragmentInput {
     return LinesFragmentInput(
-        camera.eye_to_clip_matrix * camera.world_to_eye_matrix * vec4<f32>(input.position, 1.0),
+        camera.world_to_clip_matrix * vec4<f32>(input.position, 1.0),
         input.color,
         compute_fog(input.position),
     );
