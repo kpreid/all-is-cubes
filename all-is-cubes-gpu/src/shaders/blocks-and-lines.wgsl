@@ -97,9 +97,7 @@ fn fog_combo(distance: f32) -> f32 {
 /// This assumption will need to be revisited if we start using triangles larger
 /// than a block.
 fn compute_fog(world_position: vec3<f32>) -> f32 {
-    // Camera-relative position not transformed by projection.
-    let eye_vertex_position = camera.view_matrix * vec4<f32>(world_position, 1.0);
-    let distance_from_eye: f32 = length(eye_vertex_position.xyz);
+    let distance_from_eye: f32 = length(world_position - camera.view_position);
 
     // Distance in range 0 (camera position) to 1 (opaque fog position/far clip position).
     let normalized_distance: f32 = distance_from_eye / camera.fog_distance;
