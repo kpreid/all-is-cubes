@@ -224,7 +224,11 @@ impl FramebufferTextures {
             texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
             format: Self::DEPTH_FORMAT,
             view_formats: &[],
-            usage: Self::LINEAR_SCENE_TEXTURE_USAGES,
+            usage: if config.enable_copy_out {
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING
+            } else {
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+            },
         });
         let ui_depth_texture_view = if config.enable_copy_out {
             Some(
