@@ -108,7 +108,6 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> fmt::Debug
     for ChunkMesh<M, CHUNK_SIZE>
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        #![expect(clippy::shadow_unrelated)]
         let Self {
             position,
             mesh,
@@ -120,13 +119,10 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> fmt::Debug
         } = self;
         f.debug_struct("ChunkMesh")
             .field("position", &position)
-            .field(
-                "mesh",
-                &fmt::from_fn(|f| match mesh {
-                    ChunkMeshData::Full(space_mesh) => space_mesh.fmt(f),
-                    ChunkMeshData::Meta(mesh_meta) => mesh_meta.fmt(f),
-                }),
-            )
+            .field_with("mesh", |f| match mesh {
+                ChunkMeshData::Full(space_mesh) => space_mesh.fmt(f),
+                ChunkMeshData::Meta(mesh_meta) => mesh_meta.fmt(f),
+            })
             .field("mesh_cubes", &mesh_cubes)
             .field("block_dependencies", &block_dependencies)
             .field("block_instances", &block_instances)

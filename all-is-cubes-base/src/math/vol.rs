@@ -16,7 +16,6 @@ use alloc::vec::Vec;
 
 use descriptive_unwrap::{OptionExt as _, ResultExt as _, none_is_unreachable};
 use euclid::{Point3D, Size3D, point3, size3, vec3};
-use manyfmt::Refmt as _;
 
 use crate::math::{Axis, Cube, GridAab, GridCoordinate, GridIter, GridPoint, GridVector, u32size};
 
@@ -742,10 +741,7 @@ impl<C: fmt::Debug, O: fmt::Debug> fmt::Debug for Vol<C, O> {
         if core::any::type_name::<C>() == core::any::type_name::<()>() {
             // don't print "contents: ()"
         } else if volume > 32 {
-            ds.field(
-                "contents",
-                &format!("[...{volume} elements]").refmt(&manyfmt::formats::Unquote),
-            );
+            ds.field("contents", &format_args!("[...{volume} elements]"));
         } else {
             ds.field("contents", &contents);
         }

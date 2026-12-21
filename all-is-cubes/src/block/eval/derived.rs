@@ -402,7 +402,6 @@ impl VoxelOpacityMask {
 }
 
 impl fmt::Debug for VoxelOpacityMask {
-    #[expect(clippy::shadow_unrelated, reason = "false positive")]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             MaskInner::Uniform(resolution, bounds, opacity) => f
@@ -416,24 +415,21 @@ impl fmt::Debug for VoxelOpacityMask {
                 .debug_struct("VoxelOpacityMask")
                 .field("resolution", &resolution)
                 .field("bounds", &NoAlternateDebug(voxels.bounds()))
-                .field(
-                    "opacity",
-                    &fmt::from_fn(|f| {
-                        f.write_str("[")?;
-                        const LIMIT: usize = 30;
-                        for opacity in voxels.as_linear().iter().take(LIMIT) {
-                            f.write_str(match opacity {
-                                OpacityCategory::Invisible => " ",
-                                OpacityCategory::Partial => "▒",
-                                OpacityCategory::Opaque => "█",
-                            })?;
-                        }
-                        if voxels.volume() > LIMIT {
-                            f.write_str("..")?;
-                        }
-                        f.write_str("]")
-                    }),
-                )
+                .field_with("opacity", |f| {
+                    f.write_str("[")?;
+                    const LIMIT: usize = 30;
+                    for opacity in voxels.as_linear().iter().take(LIMIT) {
+                        f.write_str(match opacity {
+                            OpacityCategory::Invisible => " ",
+                            OpacityCategory::Partial => "▒",
+                            OpacityCategory::Opaque => "█",
+                        })?;
+                    }
+                    if voxels.volume() > LIMIT {
+                        f.write_str("..")?;
+                    }
+                    f.write_str("]")
+                })
                 .finish(),
         }
     }
