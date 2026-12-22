@@ -21,7 +21,11 @@ pub struct OptionsInUrl {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum RendererOption {
     #[default]
-    Wgpu,
+    Auto,
+    /// Enable only the WebGL backend.
+    WebGl,
+    /// Enable only the WebGPU backend.
+    WebGpu,
 }
 
 /// Parse the given URL query string (without leading "?") to obtain configuration parameters.
@@ -61,7 +65,9 @@ where
             .and_then(|s| {
                 let s = s.borrow();
                 match s {
-                    "wgpu" => Some(RendererOption::Wgpu),
+                    "auto" | "wgpu" => Some(RendererOption::Auto),
+                    "webgl" => Some(RendererOption::WebGl),
+                    "webgpu" => Some(RendererOption::WebGpu),
                     _ => {
                         log::warn!("Unrecognized value for renderer=: {s:?}");
                         None
@@ -85,7 +91,7 @@ pub mod tests {
             OptionsInUrl {
                 template: UniverseTemplate::default(),
                 seed: None,
-                renderer: RendererOption::Wgpu,
+                renderer: RendererOption::Auto,
             },
         )
     }
@@ -106,8 +112,16 @@ pub mod tests {
     #[wasm_bindgen_test]
     fn parse_specified_renderer() {
         assert_eq!(
-            options_from_query_string(b"renderer=wgpu").renderer,
-            RendererOption::Wgpu,
-        )
+            options_from_query_string(b"renderer=auto").renderer,
+            RendererOption::Auto,
+        );
+        assert_eq!(
+            options_from_query_string(b"renderer=webgl").renderer,
+            RendererOption::WebGl,
+        );
+        assert_eq!(
+            options_from_query_string(b"renderer=webgpu").renderer,
+            RendererOption::WebGpu,
+        );
     }
 }

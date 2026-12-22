@@ -35,10 +35,6 @@ use crate::web_glue::{
 
 pub(crate) type Session = all_is_cubes_ui::apps::Session;
 
-pub(crate) enum WebRenderer {
-    Wgpu(gpu::SurfaceRenderer),
-}
-
 /// The interior-mutable state of an All is Cubes session in a web page, owning a
 /// [`Session`].
 ///
@@ -61,7 +57,7 @@ pub(crate) struct WebSession {
 
 struct Inner {
     pub(crate) session: Session,
-    renderer: WebRenderer,
+    renderer: gpu::SurfaceRenderer,
     last_raf_timestamp: f64,
     last_step_info: UniverseStepInfo,
 }
@@ -71,7 +67,7 @@ impl WebSession {
         gui_helpers: GuiHelpers,
         static_dom: StaticDom,
         session: Session,
-        renderer: WebRenderer,
+        renderer: gpu::SurfaceRenderer,
         viewport_cell: listen::Cell<Viewport>,
         fullscreen_cell: listen::Cell<Option<bool>>,
     ) -> Rc<Self> {
@@ -456,12 +452,12 @@ impl WebSession {
             if viewport != self.viewport_cell.get() {
                 self.viewport_cell.set(viewport);
             }
-            match &mut inner.renderer {
-                WebRenderer::Wgpu(renderer) => {
-                    renderer.update_world_camera(inner.session.read_tickets(), render_time_offset);
-                    inner.session.update_cursor(renderer.cameras());
-                }
-            }
+
+            inner
+                .renderer
+                .update_world_camera(inner.session.read_tickets(), render_time_offset);
+            inner.session.update_cursor(inner.renderer.cameras());
+
             let _: Result<_, _> = self.gui_helpers.canvas_helper().canvas().style().set_property(
                 "cursor",
                 match inner.session.cursor_icon() {
@@ -472,26 +468,20 @@ impl WebSession {
             );
 
             // Do graphics
-            let render_info = match &mut inner.renderer {
-                WebRenderer::Wgpu(renderer) => {
-                    // note: info text is HTML on web, so no string passed here
-                    renderer
-                        .render_frame(
-                            inner.session.read_tickets(),
-                            inner.session.cursor_result(),
-                            &gpu::FrameBudget::SIXTY_FPS, // TODO: try to estimate real refresh rate
-                            render_time_offset,
-                            |_| String::new(),
-                            || {},
-                        )
-                        .expect("error in render_frame")
-                }
-            };
+            let render_info = inner
+                .renderer
+                .render_frame(
+                    inner.session.read_tickets(),
+                    inner.session.cursor_result(),
+                    &gpu::FrameBudget::SIXTY_FPS, // TODO: try to estimate real refresh rate
+                    render_time_offset,
+                    |_| String::new(),
+                    || {},
+                )
+                .expect("error in render_frame");
 
             // Update info text
-            let cameras: &StandardCameras = match &inner.renderer {
-                WebRenderer::Wgpu(renderer) => renderer.cameras(),
-            };
+            let cameras: &StandardCameras = inner.renderer.cameras();
             if cameras.cameras().world.options().debug_info_text {
                 self.static_dom.scene_info_text_node.set_data(&format!(
                     "Wasm memory: {mem}\n{info}",

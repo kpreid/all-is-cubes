@@ -13,7 +13,7 @@ use all_is_cubes_gpu as gpu;
 use crate::js_bindings::{GuiHelpers, make_all_static_gui_helpers};
 use crate::url_params::{OptionsInUrl, RendererOption, options_from_query_string};
 use crate::web_glue::{log_error_from_js, yield_to_event_loop};
-use crate::web_session::{StaticDom, WebRenderer, WebSession, create_session};
+use crate::web_session::{StaticDom, WebSession, create_session};
 
 #[wasm_bindgen(start)]
 fn global_start_hook() {
@@ -96,35 +96,38 @@ async fn start_game_with_dom(
     app_progress.progress(0.4).await;
 
     let cameras = session.create_cameras(viewport_cell.as_source());
-    let renderer = match renderer_option {
-        RendererOption::Wgpu => {
-            let canvas = gui_helpers.canvas_helper().canvas();
-            let (surface, adapter) = match init_wgpu(&canvas, wgpu::Backends::all()).await {
-                Ok(sa) => Ok(sa),
-                Err(e) => {
-                    // Explicitly retrying with WebGL works around a Firefox quirk where
-                    // WebGPU appears to exist but getContext() returns null.
-                    // In principle, wgpu should handle this for us, but it's nontrivial.
-                    // <https://github.com/gfx-rs/wgpu/issues/5332>
-                    log::debug!(
-                        "failed to create surface with Backends::all(); trying WebGL only.\n\
+    let renderer = {
+        let canvas = gui_helpers.canvas_helper().canvas();
+        let backends = match renderer_option {
+            RendererOption::Auto => wgpu::Backends::all(),
+            RendererOption::WebGl => wgpu::Backends::GL,
+            RendererOption::WebGpu => wgpu::Backends::BROWSER_WEBGPU,
+        };
+        let (surface, adapter) = match init_wgpu(&canvas, backends).await {
+            Ok(sa) => Ok(sa),
+            Err(e) if backends.contains(wgpu::Backends::GL) => {
+                // Explicitly retrying with WebGL works around a Firefox quirk where
+                // WebGPU appears to exist but getContext() returns null.
+                // In principle, wgpu should handle this for us, but it's nontrivial.
+                // <https://github.com/gfx-rs/wgpu/issues/5332>
+                log::debug!(
+                    "failed to create surface with {backends:?}; trying WebGL only.\n\
                         error: {e}"
-                    );
-                    init_wgpu(&canvas, wgpu::Backends::GL).await
-                }
-            }?;
-            log::debug!("adapter: {:?}", adapter.get_info());
-            let renderer = gpu::SurfaceRenderer::new(
-                cameras,
-                surface,
-                adapter,
-                Arc::new(crate::web_glue::Executor {
-                    window: static_dom.window.clone(),
-                }),
-            )
-            .await?;
-            WebRenderer::Wgpu(renderer)
-        }
+                );
+                init_wgpu(&canvas, wgpu::Backends::GL).await
+            }
+            Err(e) => Err(e),
+        }?;
+        log::debug!("adapter: {:?}", adapter.get_info());
+        gpu::SurfaceRenderer::new(
+            cameras,
+            surface,
+            adapter,
+            Arc::new(crate::web_glue::Executor {
+                window: static_dom.window.clone(),
+            }),
+        )
+        .await?
     };
 
     static_dom.append_to_loading_log("\nStarting game loop...");
