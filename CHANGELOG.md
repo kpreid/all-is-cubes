@@ -51,6 +51,7 @@
     * `IndexSlice::iter_usize()`
     * `dynamic::ChunkedSpaceMesh::meta()`
     * `dynamic::ChunkedSpaceMesh::state_info()`
+    * `ViewpointClass::from_view_of_cube()`
 
 * `all-is-cubes-port` library:
     * glTF exports now include textures.

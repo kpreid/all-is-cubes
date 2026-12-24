@@ -4,7 +4,7 @@ use exhaust::Exhaust;
 
 use all_is_cubes::euclid::{self, Vector3D, vec3};
 use all_is_cubes::math::lines::Wireframe as _;
-use all_is_cubes::math::{Axis, Face, GridRotation, lines};
+use all_is_cubes::math::{Axis, Cube, Face, FreePoint, GridRotation, lines};
 
 use crate::Aabb;
 #[cfg(doc)]
@@ -86,7 +86,7 @@ impl ViewpointClass {
     pub fn from_view_of_aabb<U>(
         camera_position: euclid::Point3D<f64, U>,
         geometry_bounds: impl Into<euclid::Box3D<f64, U>>,
-    ) -> ViewpointClass {
+    ) -> Self {
         fn inner(
             camera_position: euclid::Point3D<f64, euclid::UnknownUnit>,
             geometry_bounds: euclid::Box3D<f64, euclid::UnknownUnit>,
@@ -107,6 +107,21 @@ impl ViewpointClass {
             camera_position.to_untyped(),
             geometry_bounds.into().to_untyped(),
         )
+    }
+
+    /// Like [`ViewpointClass::from_view_of_aabb()`], but simplified for unit cubes.
+    pub fn from_view_of_cube(view_point: FreePoint, cube: Cube) -> Self {
+        let relative_view_point = view_point - cube.lower_bounds().to_f64();
+        let mut ord = ViewpointClass::WITHIN;
+        for axis in Axis::ALL {
+            if relative_view_point[axis] < 0.0 {
+                ord.0[axis] = Rel::Lower
+            } else if relative_view_point[axis] > 1.0 {
+                ord.0[axis] = Rel::Higher
+            }
+        }
+
+        ord
     }
 
     /// Inverse of [`ViewpointClass::from_view_of_aabb()`]; returns the box containing all points
@@ -215,7 +230,7 @@ impl ViewpointClass {
                 Rel::Within => 0.,
                 Rel::Higher => -1.,
             })
-            .cast_unit::<all_is_cubes::math::Cube>()
+            .cast_unit::<Cube>()
             .normalize()
             * 5.0;
         let mut corner = euclid::Point3D::zero();
