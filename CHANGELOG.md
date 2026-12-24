@@ -107,6 +107,9 @@
     * `SpaceMesh::blocks_used_iter()` has been moved to `MeshMeta::iter_blocks_used()`.
     * The associated types of `texture::NoTextures` are now `!` (never) instead of distinct library types.
 
+    * Renamed `DepthOrdering` to `ViewpointClass`.
+    * Renamed `dynamic::ChunkMesh::depth_ordering_for_view()` to `viewpoint_class_for_view()`.
+
 * `all-is-cubes-port` library:
     * `export_to_path()` takes an additional parameter of type `ExportOptions`.
 

@@ -89,7 +89,7 @@ fn voxel_opacity_mask_not_set_with_voxel_colors() {
 }
 
 #[test]
-fn mesh_has_documented_depth_ordering() {
+fn mesh_has_requested_depth_ordering() {
     let mut universe = Universe::new();
     // Define a block which has multiple surfaces in all directions.
     let block = Block::builder()

@@ -597,7 +597,7 @@ impl SpaceRenderer {
                     );
                     draw_chunk_instance(
                         chunk.meta().transparent_range(
-                            chunk.depth_ordering_for_view(camera.view_position()),
+                            chunk.viewpoint_class_for_view(camera.view_position()),
                         ),
                         render_pass,
                         buffers,
@@ -767,7 +767,7 @@ impl SpaceRenderer {
                     if let Some(buffers) = &chunk.render_data {
                         draw_chunk_instance(
                             chunk.meta().transparent_range(
-                                chunk.depth_ordering_for_view(camera.view_position()),
+                                chunk.viewpoint_class_for_view(camera.view_position()),
                             ),
                             render_pass,
                             buffers,

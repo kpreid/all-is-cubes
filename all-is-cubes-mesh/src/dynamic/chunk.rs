@@ -20,7 +20,7 @@ use crate::aabb::Aabb;
 use crate::dynamic::{self, DynamicMeshTypes, EyeRegion};
 use crate::heap::HeapUsage;
 use crate::{
-    BlockMesh, DepthOrdering, GetBlockMesh, MeshMeta, MeshOptions, MeshRel, Position, SpaceMesh,
+    BlockMesh, GetBlockMesh, MeshMeta, MeshOptions, MeshRel, Position, SpaceMesh, ViewpointClass,
 };
 
 #[cfg(doc)]
@@ -157,10 +157,10 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> ChunkMesh<M, CHUNK_S
         self.position
     }
 
-    /// Returns the [`DepthOrdering`] to use when drawing `self.mesh.transparent_range()`,
+    /// Returns the [`ViewpointClass`] to use when drawing `self.mesh.transparent_range()`,
     /// for the given view point in [`Space`] coordinates.
-    pub fn depth_ordering_for_view(&self, view_position: FreePoint) -> DepthOrdering {
-        DepthOrdering::from_view_of_aabb(
+    pub fn viewpoint_class_for_view(&self, view_position: FreePoint) -> ViewpointClass {
+        ViewpointClass::from_view_of_aabb(
             self.mesh_origin().inverse().transform_point3d(&view_position),
             self.meta().bounding_box().transparent,
         )
@@ -169,19 +169,19 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> ChunkMesh<M, CHUNK_S
     /// Returns the bounding box, in world coordinates, of the region for which this chunk mesh is
     /// known to be already depth-sorted.
     ///
-    /// This may be used to generalize the results of [`Self::depth_ordering_for_view()`] to the
+    /// This may be used to generalize the results of [`Self::viewpoint_class_for_view()`] to the
     /// neighborhood of a view point.
     ///
     /// Returns [`None`] if sorting is not yet done (so there is no valid region regardless of
     /// position) or if it is not required (so this chunk does not constrain the overall result).
     pub(in crate::dynamic) fn global_depth_sort_validity(
         &self,
-        ordering: DepthOrdering,
+        viewpoint_class: ViewpointClass,
     ) -> Option<EyeRegion>
     where
         M: DynamicMeshTypes,
     {
-        let local_validity = self.meta().depth_sort_validity(ordering);
+        let local_validity = self.meta().depth_sort_validity(viewpoint_class);
         if local_validity.is_empty() || local_validity == Aabb::EVERYWHERE {
             None
         } else {
@@ -340,19 +340,19 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> ChunkMesh<M, CHUNK_S
     }
 
     /// Sort the existing indices of
-    /// [`self.mesh().transparent_range(ordering)`][crate::MeshMeta::transparent_range]
+    /// [`self.mesh().transparent_range(viewpoint_class)`][crate::MeshMeta::transparent_range]
     /// as appropriate for the given `view_position` in world coordinates.
     ///
-    /// The amount of sorting performed, if any, depends on the specific value of `ordering`.
-    /// Some orderings are fully static and do not require any sorting; calling this function
-    /// does nothing in those cases.
+    /// The amount of sorting performed, if any, depends on the specific value of `viewpoint_class`.
+    /// Some classes are fully static and do not require any sorting, and some require sorting
+    /// only once to be useful indefinitely.
     ///
     /// This is intended to be cheap enough to do every frame.
     ///
-    /// Returns information including whether there was any change in ordering.
+    /// Returns information including whether there was any change in the ordering of the indices.
     pub(crate) fn depth_sort_for_view(
         &mut self,
-        ordering: DepthOrdering,
+        viewpoint_class: ViewpointClass,
         absolute_view_position: FreePoint,
     ) -> crate::DepthSortResult {
         let mesh_origin = self.mesh_origin();
@@ -362,7 +362,7 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> ChunkMesh<M, CHUNK_S
             // so we bring the view position into chunk-relative coordinates.
             let relative_view_position: Position =
                 mesh_origin.inverse().transform_point3d(&absolute_view_position).to_f32();
-            mesh.depth_sort_for_view(ordering, relative_view_position)
+            mesh.depth_sort_for_view(viewpoint_class, relative_view_position)
         } else {
             crate::DepthSortResult::NOTHING_CHANGED
         }
@@ -420,11 +420,10 @@ impl<M: DynamicMeshTypes, const CHUNK_SIZE: GridCoordinate> ChunkMesh<M, CHUNK_S
             }
         }
 
-        // Display the applicable `DepthOrdering`.
+        // Display the applicable `ViewpointClass`.
         // (Note this isn't necessarily what the caller actually uses.)
         if !meshbb.transparent.is_empty() {
-            let depth_ordering = self.depth_ordering_for_view(camera.view_position());
-            depth_ordering.debug_lines(
+            self.viewpoint_class_for_view(camera.view_position()).debug_lines(
                 meshbb.transparent,
                 &mut lines::colorize(output, TRANSPARENT_ARROW_COLOR),
             );
@@ -559,7 +558,7 @@ impl<'a, M: DynamicMeshTypes> GetBlockMesh<'a, M> for InstanceTrackingBlockMeshS
 pub(crate) struct ChunkTodo {
     pub(crate) state: ChunkTodoState,
 
-    pub(crate) needs_depth_sort: Option<DepthOrdering>,
+    pub(crate) needs_depth_sort: Option<ViewpointClass>,
 
     /// Copy of [`dynamic::VersionedBlockMeshes::always_instanced_or_empty`] as of when this chunk
     /// was last re-meshed. Optional just to allow constant `CLEAN`.

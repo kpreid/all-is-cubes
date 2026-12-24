@@ -31,7 +31,7 @@ libfuzzer_sys::fuzz_target!(|input: ArbitraryWithUniverse<(
     // Run the depth sort, twice in case of quirks in the lazy initialization.
     for view_position in view_positions {
         _ = space_mesh.depth_sort_for_view(
-            mesh::DepthOrdering::from_view_of_aabb(
+            mesh::ViewpointClass::from_view_of_aabb(
                 view_position.to_f64().cast_unit(),
                 space_mesh.bounding_box().transparent().unwrap_or(Aab::ZERO),
             ),

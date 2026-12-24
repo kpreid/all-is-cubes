@@ -25,8 +25,8 @@ use all_is_cubes_render::camera::{GraphicsOptions, TransparencyOption};
 use crate::testing::{Allocator, NoTextureMt, TexPoint, TextureMt, mesh_blocks_and_space};
 use crate::texture::NoTextures;
 use crate::{
-    Aabb, Aabbs, BlockMesh, BlockMeshes, BlockVertex, Coloring, DepthOrdering, IndexSlice,
-    MeshOptions, MeshRel, MeshTypes, PosCoord, SpaceMesh, block_meshes_for_space,
+    Aabb, Aabbs, BlockMesh, BlockMeshes, BlockVertex, Coloring, IndexSlice, MeshOptions, MeshRel,
+    MeshTypes, PosCoord, SpaceMesh, ViewpointClass, block_meshes_for_space,
 };
 
 /// Shorthand for writing out an entire [`BlockVertex`] with solid color.
@@ -654,8 +654,8 @@ fn transparency_split() {
     // ...one of which is opaque...
     assert_eq!(range_len(space_rendered.opaque_range()), 6 * 6);
     // ...and one of which is transparent
-    for ordering in DepthOrdering::exhaust() {
-        let num_visible_faces = match ordering.within_on_axes() {
+    for viewpoint_class in ViewpointClass::exhaust() {
+        let num_visible_faces = match viewpoint_class.within_on_axes() {
             0 => 3,
             1 => 4,
             2 => 5,
@@ -663,7 +663,7 @@ fn transparency_split() {
             _ => unreachable!(),
         };
         assert_eq!(
-            range_len(space_rendered.transparent_range(ordering)),
+            range_len(space_rendered.transparent_range(viewpoint_class)),
             6 * num_visible_faces
         );
     }
@@ -697,7 +697,7 @@ fn depth_sorting_with_limited_indices() {
 
     // What the test is looking for is that this sort does not fail its debug assertions.
     _ = space_mesh.depth_sort_for_view(
-        DepthOrdering::from_view_of_aabb(
+        ViewpointClass::from_view_of_aabb(
             VIEW_POSITION.to_f64().cast_unit(),
             space_mesh.bounding_box().transparent().unwrap_or(Aab::ZERO),
         ),

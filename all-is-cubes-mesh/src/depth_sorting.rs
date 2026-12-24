@@ -24,15 +24,19 @@ use crate::{MeshMeta, SpaceMesh};
 
 // -------------------------------------------------------------------------------------------------
 
-/// Sorting and culling of transparent triangles of a [`SpaceMesh`].
+/// Classification of the relationship of a viewpoint to the bounding box of a viewed object.
 ///
 /// Each value of this type identifies an ordering for depth sorting, and a filter for culling,
-/// based on the direction from which the mesh is being viewed.
+/// the triangles of a [`SpaceMesh`] based on the direction from which the mesh is being viewed.
 ///
-/// Create this using [`DepthOrdering::from_view_of_aabb()`],
+/// Concretely, there are currently 27 classes, each corresponding to one of the possible
+/// ordering relationships between the coordinates of a point and the faces of an
+/// axis-aligned bounding box. However, that may change in the future.
+///
+/// Create this using [`ViewpointClass::from_view_of_aabb()`],
 /// then use it in [`MeshMeta::transparent_range()`].
 #[derive(Copy, Clone, Eq, Hash, PartialEq)]
-pub struct DepthOrdering(
+pub struct ViewpointClass(
     /// Specifies the relationship which the viewpoint has to the viewed mesh’s bounding box,
     /// per axis.
     Vector3D<Rel, ()>,
@@ -52,23 +56,22 @@ pub enum Rel {
     Higher = 2,
 }
 
-impl DepthOrdering {
-    /// An arbitrary choice of ordering, with no culling.
+impl ViewpointClass {
+    /// Unspecified ordering and no culling.
     ///
-    /// Use this to read the mesh’s indices without regard for view direction,
+    /// Use this when you need to read the mesh’s indices without regard for view direction,
     /// such as to prepare an unsorted, unculled export.
     //---
     // Note: The use of `WITHIN` is because we omit known back-faces from the other options,
     // whereas `WITHIN` always has to be complete — well, except that it could omit faces that are
     // _on_ the bounding box which cannot be seen from within, but that is not currently
     // implemented. If we did implement that culling, we would need to define a separate value for
-    // this purpose.
+    // this purpose, but that is unlikely to be worthwhile.
     //
     // The superfluous `const` block nudges rustdoc into not showing the value.
     pub const ALL_UNSORTED: Self = const { Self::WITHIN };
 
-    /// The viewpoint is within the volume; therefore dynamic rather than precomputed
-    /// sorting must be used.
+    /// The viewpoint is within the volume.
     pub(crate) const WITHIN: Self = Self(vec3(Rel::Within, Rel::Within, Rel::Within));
 
     /// Number of distinct [`Self`] values; one plus the maximum of [`Self::to_index()`].
@@ -83,7 +86,7 @@ impl DepthOrdering {
         (x as usize * 3 + y as usize) * 3 + z as usize
     }
 
-    /// Calculates the [`DepthOrdering`] value suitable for `camera_position` viewing a mesh with
+    /// Calculates the [`ViewpointClass`] value suitable for `camera_position` viewing a mesh with
     /// bounds `geometry_bounds`.
     ///
     /// The coordinate system used for the provided point and bounding box does not matter as
@@ -93,12 +96,12 @@ impl DepthOrdering {
     pub fn from_view_of_aabb<U>(
         camera_position: euclid::Point3D<f64, U>,
         geometry_bounds: impl Into<euclid::Box3D<f64, U>>,
-    ) -> DepthOrdering {
+    ) -> ViewpointClass {
         fn inner(
             camera_position: euclid::Point3D<f64, euclid::UnknownUnit>,
             geometry_bounds: euclid::Box3D<f64, euclid::UnknownUnit>,
-        ) -> DepthOrdering {
-            let mut ord = DepthOrdering::WITHIN;
+        ) -> ViewpointClass {
+            let mut ord = ViewpointClass::WITHIN;
             for axis in Axis::ALL {
                 if camera_position[axis] < geometry_bounds.min[axis] {
                     ord.0[axis] = Rel::Lower
@@ -116,9 +119,9 @@ impl DepthOrdering {
         )
     }
 
-    /// Inverse of [`DepthOrdering::from_view_of_aabb()`]; returns the box containing all points
-    /// which would produce this ordering if passed as the `camera_position` to
-    /// [`DepthOrdering::from_view_of_aabb()`].
+    /// Inverse of [`ViewpointClass::from_view_of_aabb()`]; returns the box containing all points
+    /// which would produce this class if passed as the `camera_position` to
+    /// [`ViewpointClass::from_view_of_aabb()`].
     ///
     /// Exception:
     /// If `geometry_bounds` [is empty][Aabb::EMPTY], then returns [`Aabb::EVERYWHERE`].
@@ -152,10 +155,10 @@ impl DepthOrdering {
     }
 
     /// Returns a rotation which rotates vertex positions into positions whose lexicographic
-    /// ordering is this ordering.
+    /// ordering is this class’s ordering.
     fn sort_key_rotation(self) -> GridRotation {
         // Find the axis permutation that puts the `Within` axes last,
-        // to support the partly-static sorting of partly-`Within` orderings.
+        // to support the partly-static sorting of partly-`Within` classes.
         //
         // (This is defined as the inverse permutation because the way `GridRotation` names work
         // makes it easier to read that way.)
@@ -193,9 +196,9 @@ impl DepthOrdering {
         inverse_permutation.inverse() * flips
     }
 
-    /// Returns whether a triangle with the given orientation may be visible from this ordering.
+    /// Returns whether a triangle with the given orientation may be visible from this viewpoint.
     ///
-    /// For example, if this ordering is out of bounds in the negative X direction, then any
+    /// For example, if this viewpoint is outside of the box in the negative X direction, then any
     /// [`Face::PX`] cannot possibly be visible.
     fn face_visible_from_here(self, face: Face) -> bool {
         self.0[face.axis()]
@@ -242,7 +245,7 @@ impl DepthOrdering {
 }
 
 // This explicit impl is needed because Vector3D doesn't implement Exhaust
-impl exhaust::Exhaust for DepthOrdering {
+impl exhaust::Exhaust for ViewpointClass {
     type Iter = <[Rel; 3] as exhaust::Exhaust>::Iter;
     type Factory = <[Rel; 3] as exhaust::Exhaust>::Factory;
 
@@ -255,7 +258,7 @@ impl exhaust::Exhaust for DepthOrdering {
     }
 }
 
-impl fmt::Debug for DepthOrdering {
+impl fmt::Debug for ViewpointClass {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for axis in Axis::ALL {
             self.0[axis].fmt(f)?;
@@ -310,7 +313,7 @@ pub struct DepthSortInfo {
 
     /// Number of lazy “static” sorting operations performed.
     /// These use a different comparison function and are only performed once per mesh per
-    /// [`DepthOrdering`].
+    /// [`ViewpointClass`].
     pub(crate) static_groups_sorted: usize,
 }
 
@@ -421,7 +424,7 @@ impl<Ix: IndexInt> Primitive for [Ix; 3] {
 #[allow(clippy::needless_pass_by_value, reason = "used exactly once anyway")]
 pub(crate) fn store_transparent_indices<M: MeshTypes>(
     indices_out: &mut IndexVec,
-    transparent_meta_out: &mut [TransparentMeta; DepthOrdering::COUNT],
+    transparent_meta_out: &mut [TransparentMeta; ViewpointClass::COUNT],
     transparent_indices_in: FaceMap<IndexVec>,
     limit_indices: IndexBound,
 ) -> Result<(), TooComplex> {
@@ -449,7 +452,7 @@ pub(crate) fn store_transparent_indices<M: MeshTypes>(
     }
 
     // Prepare un-sorted, but culled, indices for each direction.
-    for ordering in DepthOrdering::exhaust() {
+    for viewpoint_class in ViewpointClass::exhaust() {
         // Check if we are exceeding the limit.
         // Note that this check ignores culling and will therefore stop before the actual limit;
         // it’s not worth the performance cost of being precise.
@@ -457,8 +460,8 @@ pub(crate) fn store_transparent_indices<M: MeshTypes>(
             return Err(TooComplex::TooManyIndices);
         }
 
-        let meta = &mut transparent_meta_out[ordering.to_index()];
-        if ordering == DepthOrdering::WITHIN {
+        let meta = &mut transparent_meta_out[viewpoint_class.to_index()];
+        if viewpoint_class == ViewpointClass::WITHIN {
             // `WITHIN` is slightly different: nothing is culled, and we already know the
             // dynamic_sub_ranges and don’t have to defer to the lazy `static_sort()`.
             // TODO: We can improve slightly by culling faces that are on the outside surface
@@ -481,7 +484,7 @@ pub(crate) fn store_transparent_indices<M: MeshTypes>(
                 indices_out,
                 transparent_indices_in
                     .iter()
-                    .filter(|&(face, _)| ordering.face_visible_from_here(face))
+                    .filter(|&(face, _)| viewpoint_class.face_visible_from_here(face))
                     .map(|(_, index_vec)| index_vec),
             )?;
             *meta = TransparentMeta {
@@ -501,11 +504,11 @@ pub(crate) fn store_transparent_indices<M: MeshTypes>(
     Ok(())
 }
 
-/// Sort `indices` according to `ordering`, and determine which portions, if any,
+/// Sort `indices` according to `viewpoint_class`, and determine which portions, if any,
 /// need to be “dynamically” sorted later according to the exact view position; then write that
 /// information into `meta`.
 fn static_sort<V: Vertex, P: Primitive>(
-    ordering: DepthOrdering,
+    viewpoint_class: ViewpointClass,
     vertices: &[V],
     indices: &mut [P::Item],
     meta: &mut TransparentMeta,
@@ -514,7 +517,7 @@ fn static_sort<V: Vertex, P: Primitive>(
 
     // This inverse() is because ... TODO: The old explanation was wrong but I'm not sure
     // what one is right
-    let basis = ordering.sort_key_rotation().inverse().to_basis();
+    let basis = viewpoint_class.sort_key_rotation().inverse().to_basis();
 
     let mut sortable_primitives: Vec<OrderedPrimitive<P>> =
         Vec::with_capacity(indices.len() / u32size(P::LEN));
@@ -536,7 +539,7 @@ fn static_sort<V: Vertex, P: Primitive>(
     // Figure out what ranges of this sorting result need to be sorted dynamically,
     // store them in `dynamic_sub_ranges`,
     // and update `depth_sort_validity` to reflect the new state.
-    let within_on_axes = ordering.within_on_axes();
+    let within_on_axes = viewpoint_class.within_on_axes();
     match within_on_axes {
         _ if indices.is_empty() => {
             // There are no items to sort, so don't generate any range (that would be empty).
@@ -562,7 +565,7 @@ fn static_sort<V: Vertex, P: Primitive>(
             // We could take advantage of that by grouping by rectangles instead of on a line.
 
             let projection = basis.x;
-            debug_assert_ne!(ordering.0[projection.axis()], Rel::Within);
+            debug_assert_ne!(viewpoint_class.0[projection.axis()], Rel::Within);
 
             let mut prim_group: Range<IndexBound> = Range { start: 0, end: 1 }; // indices into sortable_primitives, not single indices!
             let mut group_upper_bound = sortable_primitives[0].min_max_on_axis(vertices, basis.x).1;
@@ -613,20 +616,20 @@ fn static_sort<V: Vertex, P: Primitive>(
     debug_assert!(
         !meta.needs_static_sort(),
         "failed to mark mesh as having completed its static depth sort; \
-        ordering = {ordering:?}, within_on_axes = {within_on_axes}, meta = {meta:#?}"
+        viewpoint_class = {viewpoint_class:?}, within_on_axes = {within_on_axes}, meta = {meta:#?}"
     );
 }
 
 /// Sort the existing indices of `indices[range]` for exactly the given view position.
 ///
 /// This routine implements the “dynamic” depth sorting case, where the view position is within
-/// the transparent mesh and therefore cannot be described using a [`DepthOrdering`] simplification.
+/// the transparent mesh and therefore cannot be described using a [`ViewpointClass`] simplification.
 ///
-/// Returns information including whether there was any change in ordering.
+/// Returns information including whether there was any change in ordering of the indices.
 pub(crate) fn dynamic_depth_sort_for_view<M: MeshTypes>(
     vertices: &[M::Vertex],
     mut indices: IndexSliceMut<'_>,
-    ordering: DepthOrdering,
+    viewpoint_class: ViewpointClass,
     view_position: Position,
     meta: &mut TransparentMeta,
     has_non_rect_transparency: bool,
@@ -648,21 +651,21 @@ pub(crate) fn dynamic_depth_sort_for_view<M: MeshTypes>(
         // let start_time = Instant::now();
         match (&mut indices, has_non_rect_transparency) {
             (IndexSliceMut::U16(indices), false) => {
-                static_sort::<_, [u16; 6]>(ordering, vertices, indices, meta)
+                static_sort::<_, [u16; 6]>(viewpoint_class, vertices, indices, meta)
             }
             (IndexSliceMut::U32(indices), false) => {
-                static_sort::<_, [u32; 6]>(ordering, vertices, indices, meta)
+                static_sort::<_, [u32; 6]>(viewpoint_class, vertices, indices, meta)
             }
             (IndexSliceMut::U16(indices), true) => {
-                static_sort::<_, [u16; 3]>(ordering, vertices, indices, meta)
+                static_sort::<_, [u16; 3]>(viewpoint_class, vertices, indices, meta)
             }
             (IndexSliceMut::U32(indices), true) => {
-                static_sort::<_, [u32; 3]>(ordering, vertices, indices, meta)
+                static_sort::<_, [u32; 3]>(viewpoint_class, vertices, indices, meta)
             }
         }
         // TODO: integrate this into DepthSortInfo instead
         // log::trace!(
-        //     "static {ordering:?} sort took {time} and produced {ranges} ranges",
+        //     "static {viewpoint_class:?} sort took {time} and produced {ranges} ranges",
         //     time = start_time.elapsed().refmt(&ConciseDebug),
         //     ranges = meta.dynamic_sub_ranges.len(),
         // );
@@ -874,18 +877,18 @@ mod tests {
     use std::println;
 
     #[test]
-    fn ordering_debug() {
+    fn class_debug() {
         assert_eq!(
             format!(
                 "{:?}",
-                DepthOrdering(vec3(Rel::Lower, Rel::Within, Rel::Higher))
+                ViewpointClass(vec3(Rel::Lower, Rel::Within, Rel::Higher))
             ),
             "−W+"
         );
     }
 
     #[test]
-    fn ordering_region_consistency() {
+    fn class_region_consistency() {
         let geometry_bounds = Aabb::from_iter([point3(1., 2., 3.), point3(4., 5., 6.)]);
         for test_point in itertools::iproduct!(
             // far below, zero, lower boundary, within the box, upper boundary, a position far above.
@@ -894,23 +897,23 @@ mod tests {
             [-100.0, 0.0, 3.0, 4.0, 6.0, 100.0],
         ) {
             let test_point = Point3D::<f32, _>::from(test_point);
-            let ordering = DepthOrdering::from_view_of_aabb(test_point.to_f64(), geometry_bounds);
-            assert!(ordering.region_of_applicability(geometry_bounds).contains(test_point));
+            let class = ViewpointClass::from_view_of_aabb(test_point.to_f64(), geometry_bounds);
+            assert!(class.region_of_applicability(geometry_bounds).contains(test_point));
         }
     }
 
     #[test]
-    fn ordering_when_geometry_bounds_is_empty() {
+    fn class_when_geometry_bounds_is_empty() {
         // We're testing the behavior with this box.
         let geometry_bounds = Aabb::EMPTY;
 
         // This should not panic, but we don’t care what choice it makes.
-        _ = DepthOrdering::from_view_of_aabb(point3(1., 2., 3.), geometry_bounds);
+        _ = ViewpointClass::from_view_of_aabb(point3(1., 2., 3.), geometry_bounds);
 
         // region_of_applicability() is documented to always return EVERYWHERE
-        for other_ordering in DepthOrdering::exhaust() {
+        for other_class in ViewpointClass::exhaust() {
             assert_eq!(
-                other_ordering.region_of_applicability(geometry_bounds),
+                other_class.region_of_applicability(geometry_bounds),
                 Aabb::EVERYWHERE
             );
         }
@@ -921,15 +924,15 @@ mod tests {
     #[test]
     fn concrete_test_1() {
         // Suppose that the camera is located in the +X+Y+Z octant relative to the geometry.
-        let ordering = DepthOrdering::from_view_of_aabb(point3(1., 1., 1.), Aab::ZERO);
+        let class = ViewpointClass::from_view_of_aabb(point3(1., 1., 1.), Aab::ZERO);
 
         // `Rel` names refer to the position of the camera relative to the geometry.
         // Here, the camera is higher.
-        assert_eq!(ordering, DepthOrdering(Vector3D::splat(Rel::Higher)));
+        assert_eq!(class, ViewpointClass(Vector3D::splat(Rel::Higher)));
 
         // In this case, the sorting rotation can be the identity rotation, because the
         // drawing order is the ordering where coordinates increase.
-        assert_eq!(ordering.sort_key_rotation(), GridRotation::IDENTITY);
+        assert_eq!(class.sort_key_rotation(), GridRotation::IDENTITY);
 
         // TODO: run an actual depth sorting function and confirm it agrees with this.
     }
@@ -938,27 +941,27 @@ mod tests {
     #[test]
     fn concrete_test_2() {
         // Suppose that the camera is located in the +X-Y-Z octant relative to the geometry.
-        let ordering = DepthOrdering::from_view_of_aabb(point3(-1., 1., 1.), Aab::ZERO);
+        let class = ViewpointClass::from_view_of_aabb(point3(-1., 1., 1.), Aab::ZERO);
 
         assert_eq!(
-            ordering,
-            DepthOrdering(vec3(Rel::Lower, Rel::Higher, Rel::Higher))
+            class,
+            ViewpointClass(vec3(Rel::Lower, Rel::Higher, Rel::Higher))
         );
 
         // The sorting rotation flips the X axis so that drawing order is the order where
         // the X axis decreases.
-        assert_eq!(ordering.sort_key_rotation(), GridRotation::RxYZ);
+        assert_eq!(class.sort_key_rotation(), GridRotation::RxYZ);
     }
 
     #[test]
-    fn list_of_orderings_is_complete() {
-        assert_eq!(DepthOrdering::exhaust().count(), 3usize.pow(3));
+    fn list_of_classes_is_complete() {
+        assert_eq!(ViewpointClass::exhaust().count(), 3usize.pow(3));
     }
 
-    // TODO: This test was originally from an older design of `DepthOrdering`.
+    // TODO: This test was originally from an older design of `ViewpointClass`.
     // It exercises more cases than needed and I don’t know if it has complete coverage any more.
     #[test]
-    fn depth_ordering_from_view_of_aabb() {
+    fn viewpoint_class_from_view_of_aabb() {
         let mut problems = Vec::new();
         // A coordinate range of ±3 will (more than) exercise every combination of axis orderings.
         let range = Range::from(-3..3);
@@ -969,18 +972,17 @@ mod tests {
                 for z in range {
                     let camera_position = point3(x, y, z);
 
-                    let ordering =
-                        DepthOrdering::from_view_of_aabb(camera_position.to_f64(), bounds);
+                    let class = ViewpointClass::from_view_of_aabb(camera_position.to_f64(), bounds);
 
                     // TODO: this added assertion doesn't fit well in this test
                     for axis in Axis::ALL {
                         if camera_position[axis] == 0 {
-                            assert_eq!(ordering.0[axis], Rel::Within);
+                            assert_eq!(class.0[axis], Rel::Within);
                         }
                     }
 
                     let rotated_position =
-                        ordering.sort_key_rotation().transform_vector(camera_position.to_vector());
+                        class.sort_key_rotation().transform_vector(camera_position.to_vector());
                     // The sort rotation is supposed to rotate vertex positions so that they
                     // are back-to-front as coordinates increase.
                     // Therefore, if we rotate the vector which is the direction
@@ -992,7 +994,7 @@ mod tests {
                     println!(
                         "{:?} → {:?} → {:?}{}",
                         camera_position,
-                        ordering,
+                        class,
                         rotated_position,
                         if good { "" } else { " (wrong)" }
                     );
@@ -1046,7 +1048,7 @@ mod tests {
         let mut space_mesh: SpaceMesh<TextureMt> =
             SpaceMesh::new(&space.read(), space.bounds(), options, &*block_meshes);
 
-        let result = space_mesh.depth_sort_for_view(DepthOrdering::WITHIN, point3(0., 0., 0.));
+        let result = space_mesh.depth_sort_for_view(ViewpointClass::WITHIN, point3(0., 0., 0.));
 
         assert_ne!(
             space_mesh.opaque_range(),
@@ -1058,7 +1060,7 @@ mod tests {
             if transparent {
                 DepthSortResult {
                     // other cases might have shorter rather than equal ranges
-                    changed: Some(space_mesh.transparent_range(DepthOrdering::WITHIN)),
+                    changed: Some(space_mesh.transparent_range(ViewpointClass::WITHIN)),
                     info: DepthSortInfo {
                         elements_sorted: if force_non_rect {
                             // 2 transparent blocks × 6 faces × 2 triangles
@@ -1105,25 +1107,25 @@ mod tests {
             .unwrap();
         let (_, _, mut space_mesh) = crate::testing::mesh_blocks_and_space(&space);
 
-        let ordering_with_face = DepthOrdering(vec3(Rel::Within, Rel::Within, Rel::Higher));
-        let ordering_with_nothing = DepthOrdering(vec3(Rel::Within, Rel::Within, Rel::Lower));
+        let class_with_face = ViewpointClass(vec3(Rel::Within, Rel::Within, Rel::Higher));
+        let class_with_nothing = ViewpointClass(vec3(Rel::Within, Rel::Within, Rel::Lower));
         let position_with_nothing = Position::new(0.5, 0.5, 10.0);
         assert_eq!(
             (
-                range_len(space_mesh.transparent_range(ordering_with_face)),
-                range_len(space_mesh.transparent_range(ordering_with_nothing))
+                range_len(space_mesh.transparent_range(class_with_face)),
+                range_len(space_mesh.transparent_range(class_with_nothing))
             ),
             (6, 0),
             "expected culling did not occur; test is invalid"
         );
 
         assert!(
-            !space_mesh.needs_depth_sorting(ordering_with_nothing, position_with_nothing),
+            !space_mesh.needs_depth_sorting(class_with_nothing, position_with_nothing),
             "sorting should be unnecessary since the range is empty; test failed"
         );
 
         // this should succeed without tripping any assertions
-        let result = space_mesh.depth_sort_for_view(ordering_with_nothing, position_with_nothing);
+        let result = space_mesh.depth_sort_for_view(class_with_nothing, position_with_nothing);
         assert_eq!(result.changed, None);
     }
 
@@ -1147,21 +1149,21 @@ mod tests {
             .unwrap();
         let (_, _, mut space_mesh) = crate::testing::mesh_blocks_and_space(&space);
 
-        let ordering = DepthOrdering(vec3(Rel::Lower, Rel::Within, Rel::Within));
+        let class = ViewpointClass(vec3(Rel::Lower, Rel::Within, Rel::Within));
         let position = Position::new(-10.5, 0.5, 0.5);
         assert_eq!(
-            range_len(space_mesh.transparent_range(ordering)),
+            range_len(space_mesh.transparent_range(class)),
             6 * 3,
             "expected 3 rects",
         );
-        assert_eq!(space_mesh.needs_depth_sorting(ordering, position), true);
+        assert_eq!(space_mesh.needs_depth_sorting(class, position), true);
 
-        assert!(space_mesh.depth_sort_for_view(ordering, position).changed.is_some());
-        assert_eq!(space_mesh.needs_depth_sorting(ordering, position), false);
+        assert!(space_mesh.depth_sort_for_view(class, position).changed.is_some());
+        assert_eq!(space_mesh.needs_depth_sorting(class, position), false);
 
         // Second sort should do nothing
         assert_eq!(
-            space_mesh.depth_sort_for_view(ordering, position).changed,
+            space_mesh.depth_sort_for_view(class, position).changed,
             None
         );
     }

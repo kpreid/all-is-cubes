@@ -198,7 +198,7 @@ where
                 format!("{name} opaque index"),
             ),
             (
-                mesh.transparent_range(all_is_cubes_mesh::DepthOrdering::ALL_UNSORTED),
+                mesh.transparent_range(all_is_cubes_mesh::ViewpointClass::ALL_UNSORTED),
                 MaterialKey {
                     transparent: true,
                     use_texture,

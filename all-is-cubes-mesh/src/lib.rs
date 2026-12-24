@@ -80,7 +80,7 @@ pub use block_mesh::*;
 mod cache;
 
 mod depth_sorting;
-pub use depth_sorting::{DepthOrdering, DepthSortInfo, DepthSortResult};
+pub use depth_sorting::{DepthSortInfo, DepthSortResult, ViewpointClass};
 
 #[cfg(feature = "dynamic")]
 pub mod dynamic;

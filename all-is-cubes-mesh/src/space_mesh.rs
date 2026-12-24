@@ -17,9 +17,9 @@ use all_is_cubes_render::Flaws;
 use crate::heap::{self, HeapUsage};
 use crate::texture::Channels;
 use crate::{
-    Aabb, Aabbs, BlockMesh, DepthOrdering, IndexBound, IndexSlice, IndexVec, IndexVecDeque,
-    Ixtend as _, IxtendFront as _, MeshOptions, MeshRel, MeshTypes, OutOfMemory, Position,
-    TooComplex, Vertex, depth_sorting, index_range_len, index_range_to_usize, reserve_vertices,
+    Aabb, Aabbs, BlockMesh, IndexBound, IndexSlice, IndexVec, IndexVecDeque, Ixtend as _,
+    IxtendFront as _, MeshOptions, MeshRel, MeshTypes, OutOfMemory, Position, TooComplex, Vertex,
+    ViewpointClass, depth_sorting, index_range_len, index_range_to_usize, reserve_vertices,
 };
 
 #[cfg(doc)]
@@ -116,12 +116,12 @@ impl<M: MeshTypes> SpaceMesh<M> {
         // Check the transparent ranges are internally consistent, but only if the mesh is complete.
         if !crate::mesh_might_be_incomplete(self.flaws()) {
             let len_transparent_unculled =
-                ops::Range::from(self.transparent_range(DepthOrdering::WITHIN)).len();
-            for ordering in DepthOrdering::exhaust() {
-                let len = ops::Range::from(self.transparent_range(ordering)).len();
+                ops::Range::from(self.transparent_range(ViewpointClass::WITHIN)).len();
+            for viewpoint_class in ViewpointClass::exhaust() {
+                let len = ops::Range::from(self.transparent_range(viewpoint_class)).len();
                 assert!(
                     len <= len_transparent_unculled,
-                    "transparent range {ordering:?} is longer \
+                    "transparent range {viewpoint_class:?} is longer \
                     ({len}) than the unculled length {len_transparent_unculled}"
                 );
             }
@@ -150,9 +150,9 @@ impl<M: MeshTypes> SpaceMesh<M> {
             );
         }
 
-        for ordering in DepthOrdering::exhaust() {
-            self.ngm.transparent[ordering.to_index()]
-                .consistency_check(ordering, self.bounding_box().transparent);
+        for viewpoint_class in ViewpointClass::exhaust() {
+            self.ngm.transparent[viewpoint_class.to_index()]
+                .consistency_check(viewpoint_class, self.bounding_box().transparent);
         }
     }
 
@@ -346,10 +346,10 @@ impl<M: MeshTypes> SpaceMesh<M> {
     /// Given the indices of vertices of transparent geometry, this function copies them
     /// in various combinations into `self.indices`, and records the array-index ranges which
     /// contain each of these copies in `self.opaque_range` and `self.transparent_ranges`.
-    /// Each of these copies corresponds to a separate [`DepthOrdering`] value, so that it may
-    /// be depth sorted later, and is filtered so that it does not contain any triangles which are
-    /// guaranteed to be never visible from the possible viewing directions corresponding to that
-    /// [`DepthOrdering`].
+    /// Each of these copies corresponds to a separate [`ViewpointClass`] value, so that it may
+    /// be depth sorted later, and is filtered (culled) so that it does not contain any triangles
+    /// which are guaranteed to be never visible from the possible viewing directions corresponding
+    /// to that [`ViewpointClass`].
     ///
     /// The indices of the opaque triangles must have already been written into `self.indices`.
     fn store_indices_and_finish_compute(
@@ -390,26 +390,29 @@ impl<M: MeshTypes> SpaceMesh<M> {
             opaque: Aabb::from_iter(
                 self.indices.as_slice(self.opaque_range()).iter_u32().map(get_position),
             ),
-            // Note: This will iterate over redundant indices from the many depth orderings,
+            // Note: This will iterate over redundant indices from the many viewpoint classes,
             // but that is necessary because, if we’re doing this recomputation, `self.indices`
-            // may be incomplete such that picking any one ordering would miss some vertices.
-            transparent: Aabb::from_iter(DepthOrdering::exhaust().flat_map(|o| {
-                self.indices.as_slice(self.transparent_range(o)).iter_u32().map(get_position)
+            // may be incomplete such that picking any one class would miss some vertices.
+            transparent: Aabb::from_iter(ViewpointClass::exhaust().flat_map(|class| {
+                self.indices
+                    .as_slice(self.transparent_range(class))
+                    .iter_u32()
+                    .map(get_position)
             })),
         }
     }
 
     /// Sort the existing indices of
-    /// [`self.transparent_range(ordering)`][MeshMeta::transparent_range]
+    /// [`self.transparent_range(viewpoint_class)`][MeshMeta::transparent_range]
     /// as appropriate for the given `view_position`, so that transparent surfaces will be properly
     /// rendered back-to-front.
     ///
     /// `view_position` must be in the same coordinate system as `self`’s vertices ([`MeshRel`]).
     /// The resulting ordering is unspecified if `view_position` is not a position for which
-    /// [`DepthOrdering::from_view_of_aabb()`] would return `ordering`.
+    /// [`ViewpointClass::from_view_of_aabb()`] would return `viewpoint_class`.
     ///
-    /// The amount of sorting performed, if any, depends on the specific value of `ordering`.
-    /// Some orderings merely require a single sort that is performed lazily; others must be sorted
+    /// The amount of sorting performed, if any, depends on the specific value of `viewpoint_class`.
+    /// Some classes merely require a single sort that is performed lazily; others must be sorted
     /// whenever the `view_position` moves.
     /// You may call [`self.needs_depth_sorting()`][MeshMeta::needs_depth_sorting] to efficiently
     /// check whether this mesh needs sorting, without needing `&mut` access.
@@ -420,16 +423,16 @@ impl<M: MeshTypes> SpaceMesh<M> {
     // perform this operation using only `MeshMeta` and data slices instead of `SpaceMesh`.
     pub fn depth_sort_for_view(
         &mut self,
-        ordering: DepthOrdering,
+        viewpoint_class: ViewpointClass,
         view_position: Position,
     ) -> crate::DepthSortResult {
-        let range = self.transparent_range(ordering);
+        let range = self.transparent_range(viewpoint_class);
         depth_sorting::dynamic_depth_sort_for_view::<M>(
             &self.vertices.0,
             self.indices.as_mut_slice(range),
-            ordering,
+            viewpoint_class,
             view_position,
-            &mut self.meta.ngm.transparent[ordering.to_index()],
+            &mut self.meta.ngm.transparent[viewpoint_class.to_index()],
             self.meta.ngm.has_non_rect_transparency,
         )
     }
@@ -638,7 +641,7 @@ impl<M: MeshTypes> From<&BlockMesh<M>> for SpaceMesh<M> {
                 meta: MeshMeta {
                     ngm: MeshMetaNonGeneric {
                         opaque_range: Range::from(0..0),
-                        transparent: [TransparentMeta::EMPTY; DepthOrdering::COUNT],
+                        transparent: [TransparentMeta::EMPTY; ViewpointClass::COUNT],
                         block_indices_used: BlockIndexSet::from_iter([0]),
                         has_non_rect_transparency: block_mesh
                             .all_sub_meshes()
@@ -799,8 +802,8 @@ struct MeshMetaNonGeneric {
     /// as documented in [`Self::transparent_range()`], and other information to assist
     /// the depth sorting process.
     ///
-    /// The indices of this array are those produced by [`DepthOrdering::to_index()`].
-    transparent: [TransparentMeta; DepthOrdering::COUNT],
+    /// The indices of this array are those produced by [`ViewpointClass::to_index()`].
+    transparent: [TransparentMeta; ViewpointClass::COUNT],
 
     /// Set of all [`BlockIndex`]es whose [`BlockMesh`]es were incorporated into this mesh.
     block_indices_used: BlockIndexSet,
@@ -849,20 +852,24 @@ impl<M: MeshTypes> MeshMeta<M> {
     /// than 0 and 1 which therefore must be drawn with consideration for ordering.
     ///
     /// There are multiple such ranges providing different orderings depending on the viewpoint.
-    /// Certain orderings require dynamic (viewpoint-dependent, frame-by-frame) sorting, and others
+    /// Certain classes require dynamic (viewpoint-dependent, frame-by-frame) sorting, and others
     /// are sorted lazily when needed.
     /// In either case, you should call [`SpaceMesh::depth_sort_for_view()`] before drawing.
     /// [`needs_depth_sorting()`][Self::needs_depth_sorting] reports whether this is necessary.
     #[inline]
-    pub fn transparent_range(&self, ordering: DepthOrdering) -> Range<usize> {
-        self.ngm.transparent_range(ordering)
+    pub fn transparent_range(&self, viewpoint_class: ViewpointClass) -> Range<usize> {
+        self.ngm.transparent_range(viewpoint_class)
     }
 
     /// Returns whether [`SpaceMesh::depth_sort_for_view()`] would have anything to do if called
     /// with the same parameters.
     #[inline]
-    pub fn needs_depth_sorting(&self, ordering: DepthOrdering, view_position: Position) -> bool {
-        self.ngm.needs_depth_sorting(ordering, view_position)
+    pub fn needs_depth_sorting(
+        &self,
+        viewpoint_class: ViewpointClass,
+        view_position: Position,
+    ) -> bool {
+        self.ngm.needs_depth_sorting(viewpoint_class, view_position)
     }
 
     /// Returns whether there is any circumstance at all under which depth sorting might be
@@ -879,11 +886,11 @@ impl<M: MeshTypes> MeshMeta<M> {
     /// * The result is [`Aabb::EMPTY`] if sorting has not yet been performed.
     /// * The result is [`Aabb::EVERYWHERE`] if the mesh has no content requiring sorting.
     /// * Otherwise, it will always be bounded by the
-    ///   [volume `ordering` applies to][DepthOrdering::region_of_applicability].
+    ///   [volume `viewpoint_class` applies to][ViewpointClass::region_of_applicability].
     #[cfg_attr(not(any(feature = "dynamic", test)), expect(dead_code))]
     #[inline]
-    pub(crate) fn depth_sort_validity(&self, ordering: DepthOrdering) -> Aabb {
-        self.ngm.depth_sort_validity(ordering)
+    pub(crate) fn depth_sort_validity(&self, viewpoint_class: ViewpointClass) -> Aabb {
+        self.ngm.depth_sort_validity(viewpoint_class)
     }
 
     /// Returns an iterator over all of the block indices in the [`Space`] that occurred
@@ -929,7 +936,7 @@ impl MeshMetaNonGeneric {
     // Note that this must be consistent with `MeshMeta::clear()`.
     const DEFAULT: Self = MeshMetaNonGeneric {
         opaque_range: Range { start: 0, end: 0 },
-        transparent: [TransparentMeta::EMPTY; DepthOrdering::COUNT],
+        transparent: [TransparentMeta::EMPTY; ViewpointClass::COUNT],
         block_indices_used: BlockIndexSet::new(),
         has_non_rect_transparency: false,
         bounding_box: Aabbs::EMPTY,
@@ -942,22 +949,26 @@ impl MeshMetaNonGeneric {
     }
 
     #[inline]
-    fn transparent_range(&self, ordering: DepthOrdering) -> Range<usize> {
-        index_range_to_usize(self.transparent[ordering.to_index()].index_range)
+    fn transparent_range(&self, viewpoint_class: ViewpointClass) -> Range<usize> {
+        index_range_to_usize(self.transparent[viewpoint_class.to_index()].index_range)
     }
 
     #[inline]
-    fn needs_depth_sorting(&self, ordering: DepthOrdering, view_position: Position) -> bool {
-        let tm = &self.transparent[ordering.to_index()];
+    fn needs_depth_sorting(
+        &self,
+        viewpoint_class: ViewpointClass,
+        view_position: Position,
+    ) -> bool {
+        let tm = &self.transparent[viewpoint_class.to_index()];
         tm.needs_static_sort() || !tm.depth_sort_validity.contains(view_position)
     }
 
     #[cfg_attr(not(any(feature = "dynamic", test)), expect(dead_code))]
     #[inline]
-    fn depth_sort_validity(&self, ordering: DepthOrdering) -> Aabb {
-        self.transparent[ordering.to_index()]
+    fn depth_sort_validity(&self, viewpoint_class: ViewpointClass) -> Aabb {
+        self.transparent[viewpoint_class.to_index()]
             .depth_sort_validity
-            .intersection(ordering.region_of_applicability(self.bounding_box.transparent))
+            .intersection(viewpoint_class.region_of_applicability(self.bounding_box.transparent))
     }
 
     #[inline]
@@ -975,7 +986,7 @@ impl MeshMetaNonGeneric {
             flaws,
         } = self;
         *opaque_range = Range::from(0..0);
-        *transparent = [TransparentMeta::EMPTY; DepthOrdering::COUNT];
+        *transparent = [TransparentMeta::EMPTY; ViewpointClass::COUNT];
         block_indices_used.clear();
         *has_non_rect_transparency = false;
         *bounding_box = Aabbs::EMPTY;
@@ -1028,11 +1039,11 @@ impl PartialEq for MeshMetaNonGeneric {
 
 impl<M: MeshTypes> fmt::Debug for MeshMeta<M> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        struct OrderingAsKey<'a>(&'a [TransparentMeta; DepthOrdering::COUNT]);
-        impl fmt::Debug for OrderingAsKey<'_> {
+        struct ViewpointClassAsKey<'a>(&'a [TransparentMeta; ViewpointClass::COUNT]);
+        impl fmt::Debug for ViewpointClassAsKey<'_> {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 let mut dm = f.debug_map();
-                for (i, value, key) in izip!(0.., self.0, DepthOrdering::exhaust()) {
+                for (i, value, key) in izip!(0.., self.0, ViewpointClass::exhaust()) {
                     debug_assert_eq!(key.to_index(), i);
                     dm.entry(&key, &value);
                 }
@@ -1056,7 +1067,7 @@ impl<M: MeshTypes> fmt::Debug for MeshMeta<M> {
             } = ng;
             f.debug_struct("MeshMeta")
                 .field("opaque_range", opaque_range)
-                .field("transparent", &OrderingAsKey(transparent))
+                .field("transparent", &ViewpointClassAsKey(transparent))
                 .field("block_indices_used", block_indices_used)
                 .field("textures_used", textures_used)
                 .field("has_non_rect_transparency", has_non_rect_transparency)
@@ -1111,11 +1122,11 @@ impl HeapUsage for MeshMetaNonGeneric {
 }
 // -------------------------------------------------------------------------------------------------
 
-/// Component of [`MeshMeta`] describing the mesh’s contents under a specific [`DepthOrdering`].
+/// Component of [`MeshMeta`] describing the mesh’s contents under a specific [`ViewpointClass`].
 #[derive(Clone, Eq, PartialEq)]
 pub(crate) struct TransparentMeta {
     /// Range of the mesh’s indices that should be *drawn* to draw its transparent parts in this
-    /// ordering. Each [`DepthOrdering`] has a non-overlapping range.
+    /// viewpoint class. Each [`ViewpointClass`] has a non-overlapping range.
     pub(crate) index_range: Range<IndexBound>,
 
     /// Volume within which the current depth sort of the indices stored within `self.index_range`
@@ -1129,12 +1140,12 @@ pub(crate) struct TransparentMeta {
     ///   initialize `dynamic_sub_ranges`.
     /// * If this is equal to [`Aabb::EVERYWHERE`], then either there is no transparent content
     ///   (`self.index_range.is_empty()`) or it is too simple to require depth sorting (under
-    ///   this specific [`DepthOrdering`]).
+    ///   this specific [`ViewpointClass`]).
     ///   (Note that [`MeshMeta::needs_depth_sorting_somewhere()`] depends on this being
     ///   `EVERYWHERE` rather than anything smaller.)
     /// * Otherwise, this box should be used to decide whether sorting must be redone based on
     ///   whether the viewpoint is outside it. This box *may* be larger than the region which
-    ///   [`DepthOrdering::from_view_of_aabb()`] would assign to this ordering.
+    ///   [`ViewpointClass::from_view_of_aabb()`] would assign to this viewpoint class.
     pub(crate) depth_sort_validity: Aabb,
 
     /// Ranges of mesh indices, within (relative to) `self.index_range`,
@@ -1172,7 +1183,7 @@ impl TransparentMeta {
     }
 
     #[allow(dead_code, reason = "used conditionally")]
-    fn consistency_check(&self, ordering: DepthOrdering, transparent_bounds: Aabb) {
+    fn consistency_check(&self, viewpoint_class: ViewpointClass, transparent_bounds: Aabb) {
         let &Self {
             index_range,
             depth_sort_validity,
@@ -1190,17 +1201,17 @@ impl TransparentMeta {
 
         assert!(dynamic_sub_ranges.is_sorted_by(|a, b| a.end <= b.start));
 
-        // Check that `depth_sort_validity` is not larger than the volume in which its ordering
-        // applies (except for the special cases mentioned in its documentation).
+        // Check that `depth_sort_validity` is not larger than the volume in which its
+        // `ViewpointClass` applies (except for the special cases mentioned in its documentation).
         if !depth_sort_validity.is_empty() {
-            let ordering_region = ordering.region_of_applicability(transparent_bounds);
+            let viewpoint_region = viewpoint_class.region_of_applicability(transparent_bounds);
             assert!(
-                ordering_region.contains_aabb(depth_sort_validity)
+                viewpoint_region.contains_aabb(depth_sort_validity)
                     || depth_sort_validity == Aabb::EVERYWHERE,
-                "ordering {ordering:?} \
+                "viewpoint class {viewpoint_class:?} \
                 depth_sort_validity {depth_sort_validity:?} \
                 around transparent bounds {transparent_bounds:?} \
-                is larger than the region of that ordering {ordering_region:?}"
+                is larger than the region of that class {viewpoint_region:?}"
             );
         }
     }
@@ -1445,12 +1456,12 @@ mod tests {
                 .filled_with(block::from_color!(1.0, 1.0, 1.0, 0.5))
                 .build(),
         );
-        // Make two depth orderings sorted instead of unsorted, to exercise "static" (no subranges)
-        // and "dynamic" (has subranges) cases.
+        // Make two viewpoint classes sorted instead of unsorted, to exercise "static"
+        // (no subranges) and "dynamic" (has subranges) cases.
         for view_point in [Position::splat(-1.), Position::new(-1., -1., 0.5)] {
             // TODO: this needing cast_unit() is an API deficiency
             _ = mesh.depth_sort_for_view(
-                DepthOrdering::from_view_of_aabb(
+                ViewpointClass::from_view_of_aabb(
                     view_point.to_f64().cast_unit(),
                     mesh.bounding_box().transparent,
                 ),
@@ -1588,7 +1599,7 @@ mod tests {
         assert_eq!(mesh.indices(), IndexSlice::U16(&[]));
         assert_eq!(mesh.opaque_range(), Range::from(0..0));
         assert_eq!(
-            mesh.transparent_range(DepthOrdering::WITHIN),
+            mesh.transparent_range(ViewpointClass::WITHIN),
             Range::from(0..0)
         );
         assert_eq!(mesh.textures_used(), &[]);

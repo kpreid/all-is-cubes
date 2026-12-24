@@ -388,7 +388,7 @@ fn dynamic_benches(c: &mut Criterion) {
                 // TODO: The following assertion was useful to sanity check this benchmark
                 // setup, but can no longer be performed.
                 //
-                // // Note: this number will change if the number of `DepthOrdering`s changes.
+                // // Note: this number will change if the number of `ViewpointClass`es changes.
                 // assert_eq!(
                 //     1327104,
                 //     csm.chunk(ChunkPos::new(0, 0, 0)).unwrap().mesh().indices().len(),

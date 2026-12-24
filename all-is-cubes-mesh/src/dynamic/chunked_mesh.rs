@@ -29,7 +29,7 @@ use crate::dynamic::blocks::InstanceMesh;
 use crate::dynamic::chunk::ChunkTodoState;
 use crate::dynamic::{self, ChunkMesh, ChunkTodo, DynamicMeshTypes};
 use crate::heap::HeapUsage as _;
-use crate::{Aabb, DepthOrdering, DepthSortInfo, DepthSortResult, MeshOptions, MeshRel};
+use crate::{Aabb, DepthSortInfo, DepthSortResult, MeshOptions, MeshRel, ViewpointClass};
 
 // -------------------------------------------------------------------------------------------------
 
@@ -219,7 +219,7 @@ where
     /// Recompute meshes of blocks that need it and the nearest chunks that need it.
     ///
     /// * `camera`'s view position is used to choose what to update and for depth
-    ///   ordering; its graphics options are used for triangulation and view distance.
+    ///   sorting; its graphics options are used for triangulation and view distance.
     /// * `deadline` is the approximate time at which this should stop.
     /// * `render_data_updater` is called for every re-meshed or depth-sorted chunk or block.
     ///   It may be called concurrently from multiple threads.
@@ -456,23 +456,23 @@ where
                 //
                 // TODO: We could also do frustum culling here, and prioritize sorting
                 // chunks that are unsorted and visible.
-                let depends_on_depth_ordering = if let Entry::Occupied(chunk_mesh_oe) =
+                let transparent_depends_on_viewpoint_class = if let Entry::Occupied(chunk_mesh_oe) =
                     &chunk_mesh_entry
                     && let chunk_mesh = chunk_mesh_oe.get()
                     && let lbb = chunk_mesh.mesh_local_bounding_box().transparent
                     && let relative_view_point =
                         chunk_mesh.mesh_origin().inverse().transform_point3d(&view_point)
-                    && let depth_ordering =
-                        DepthOrdering::from_view_of_aabb(relative_view_point, lbb)
+                    && let viewpoint_class =
+                        ViewpointClass::from_view_of_aabb(relative_view_point, lbb)
                 {
                     if chunk_mesh
                         .meta()
-                        .needs_depth_sorting(depth_ordering, relative_view_point.to_f32())
+                        .needs_depth_sorting(viewpoint_class, relative_view_point.to_f32())
                     {
-                        chunk_todo.needs_depth_sort = Some(depth_ordering);
+                        chunk_todo.needs_depth_sort = Some(viewpoint_class);
                     }
 
-                    Some(depth_ordering)
+                    Some(viewpoint_class)
                 } else {
                     None
                 };
@@ -506,9 +506,9 @@ where
                     // validity.
                     if let Entry::Occupied(chunk_mesh_oe) = &chunk_mesh_entry
                         && let chunk_mesh = chunk_mesh_oe.get()
-                        && let Some(depth_ordering) = depends_on_depth_ordering
+                        && let Some(viewpoint_class) = transparent_depends_on_viewpoint_class
                         && let Some(additional_constraint) =
-                            chunk_mesh.global_depth_sort_validity(depth_ordering)
+                            chunk_mesh.global_depth_sort_validity(viewpoint_class)
                     {
                         new_eye_region = new_eye_region.intersection(&additional_constraint);
                     }
@@ -542,7 +542,7 @@ where
             if actually_changed_mesh && !transparent_bounding_box.is_empty() {
                 // If we rebuilt the mesh then we need a new depth sort,
                 // whether or not we planned on one.
-                state.chunk_todo.needs_depth_sort = Some(DepthOrdering::from_view_of_aabb(
+                state.chunk_todo.needs_depth_sort = Some(ViewpointClass::from_view_of_aabb(
                     state.chunk_mesh.mesh_origin().inverse().transform_point3d(&view_point),
                     transparent_bounding_box,
                 ));
@@ -551,22 +551,23 @@ where
             // Run depth sort, if needed.
             let mut actually_sorted_indices = None;
             let mut ran_depth_sort = false;
-            if let Some(ordering) = state.chunk_todo.needs_depth_sort.take() {
+            if let Some(viewpoint_class) = state.chunk_todo.needs_depth_sort.take() {
                 ran_depth_sort = true;
                 let DepthSortResult { changed, info } =
-                    state.chunk_mesh.depth_sort_for_view(ordering, view_point);
+                    state.chunk_mesh.depth_sort_for_view(viewpoint_class, view_point);
                 actually_sorted_indices = changed;
                 state.depth_sort_info += info;
 
-                state.has_view_dependence = state.chunk_mesh.global_depth_sort_validity(ordering);
+                state.has_view_dependence =
+                    state.chunk_mesh.global_depth_sort_validity(viewpoint_class);
             } else {
                 if !transparent_bounding_box.is_empty() {
-                    let ordering = DepthOrdering::from_view_of_aabb(
+                    let viewpoint_class = ViewpointClass::from_view_of_aabb(
                         state.chunk_mesh.mesh_origin().inverse().transform_point3d(&view_point),
                         transparent_bounding_box,
                     );
                     state.has_view_dependence =
-                        state.chunk_mesh.global_depth_sort_validity(ordering);
+                        state.chunk_mesh.global_depth_sort_validity(viewpoint_class);
                 }
             }
 
