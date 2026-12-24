@@ -80,7 +80,7 @@ pub use block_mesh::*;
 mod cache;
 
 mod depth_sorting;
-pub use depth_sorting::{DepthSortInfo, DepthSortResult, ViewpointClass};
+pub use depth_sorting::{DepthSortInfo, DepthSortResult};
 
 #[cfg(feature = "dynamic")]
 pub mod dynamic;
@@ -109,8 +109,10 @@ pub mod testing;
 pub mod texture;
 
 mod vertex;
-
 pub use vertex::*;
+
+mod viewpoint_class;
+pub use viewpoint_class::ViewpointClass;
 
 #[cfg(test)]
 mod tests;
