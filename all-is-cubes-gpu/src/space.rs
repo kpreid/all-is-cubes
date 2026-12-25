@@ -486,10 +486,11 @@ impl SpaceRenderer {
                 draw_opaque_blocks_time: Duration::ZERO,
                 draw_transparent_time: Duration::ZERO,
                 finalize_time: Duration::ZERO,
-                triangles_drawn: 0,
                 chunk_meshes_drawn: 0,
                 chunks_with_instances_drawn: 0,
                 blocks_drawn: 0,
+                chunk_triangles_drawn: 0,
+                instance_triangles_drawn: 0,
                 flaws,
             };
         };
@@ -621,7 +622,8 @@ impl SpaceRenderer {
         let mut chunk_meshes_drawn = 0;
         let mut chunks_with_instances_drawn = 0;
         let mut blocks_drawn = 0;
-        let mut triangles_drawn = 0;
+        let mut chunk_triangles_drawn = 0;
+        let mut instance_triangles_drawn = 0;
         let mut block_instances: dynamic::InstanceCollector = self
             .instance_collector
             .lock()
@@ -645,7 +647,7 @@ impl SpaceRenderer {
                         buffers,
                         &mut instance_buffer_writer,
                         chunk.position(),
-                        &mut triangles_drawn,
+                        &mut chunk_triangles_drawn,
                         &mut flaws,
                         "O",
                     );
@@ -707,7 +709,8 @@ impl SpaceRenderer {
             let instance_range =
                 core::range::Range::from(first_instance_index..(first_instance_index + count));
             blocks_drawn += range_len(instance_range);
-            triangles_drawn += (range_len(meta.opaque_range()) / 3) * range_len(instance_range);
+            instance_triangles_drawn +=
+                (range_len(meta.opaque_range()) / 3) * range_len(instance_range);
             render_pass.draw_indexed(
                 to_wgpu_index_range(meta.opaque_range()),
                 0,
@@ -770,7 +773,7 @@ impl SpaceRenderer {
                             buffers,
                             &mut instance_buffer_writer,
                             chunk.position(),
-                            &mut triangles_drawn,
+                            &mut chunk_triangles_drawn,
                             &mut flaws,
                             "T",
                         );
@@ -792,8 +795,9 @@ impl SpaceRenderer {
                 .saturating_duration_since(start_opaque_instance_draw_time),
             draw_transparent_time: end_time.saturating_duration_since(start_draw_transparent_time),
             finalize_time: Duration::ZERO, // would be after draw_transparent_time if there was anything
-            triangles_drawn,
+            chunk_triangles_drawn,
             chunk_meshes_drawn,
+            instance_triangles_drawn,
             chunks_with_instances_drawn,
             blocks_drawn,
             flaws,
