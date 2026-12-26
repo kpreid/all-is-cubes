@@ -183,7 +183,16 @@ fn main() -> Result<(), anyhow::Error> {
         GraphicsType::Print => {
             // TODO: Replace having a special mode with this being a kind of record/export running
             // under the headless main loop. We're not doing that yet because, currently, "renderer"
-            // and "recorder" are handled very differently.
+            // and "recorder" are handled very differently and there is no notion of “record
+            // to stdout”.
+
+            if inner_params.recording.is_some() {
+                // If we were to let this happen, we would have a race between the printing main
+                // loop printing exiting, and the main task performing the recording and exiting.
+                // Reject that so we have a deterministic outcome.
+                anyhow::bail!("combining --graphics=print with recording is not supported");
+            }
+
             let dsession = create_terminal_session(dsession, TerminalOptions::default())
                 .context("failed to create session")?;
             inner_main(
