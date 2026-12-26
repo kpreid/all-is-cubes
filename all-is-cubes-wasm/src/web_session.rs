@@ -16,7 +16,7 @@ use web_sys::{
 
 use all_is_cubes::euclid::{Point2D, Vector2D};
 use all_is_cubes::listen;
-use all_is_cubes::universe::{Universe, UniverseStepInfo};
+use all_is_cubes::universe::Universe;
 use all_is_cubes_gpu as gpu;
 use all_is_cubes_port::file::NonDiskFile;
 use all_is_cubes_render::camera::{StandardCameras, Viewport};
@@ -59,7 +59,6 @@ struct Inner {
     pub(crate) session: Session,
     renderer: gpu::SurfaceRenderer,
     last_raf_timestamp: f64,
-    last_step_info: UniverseStepInfo,
 }
 
 impl WebSession {
@@ -99,7 +98,6 @@ impl WebSession {
                     session,
                     renderer,
                     last_raf_timestamp: 0.0, // TODO better initial value or special case
-                    last_step_info: UniverseStepInfo::default(),
                 }),
             }
         });
@@ -442,9 +440,7 @@ impl WebSession {
 
         // TODO: maybe_step_universe() includes compute_outside_step(), but we should try to avoid
         // doing the not-strictly-necessary computation inside requestAnimationFrame.
-        if let Some(universe_step_info) = inner.session.maybe_step_universe() {
-            inner.last_step_info = universe_step_info;
-        }
+        inner.session.maybe_step_universe();
 
         if should_draw {
             let render_time_offset = inner.session.frame_clock.render_offset();
