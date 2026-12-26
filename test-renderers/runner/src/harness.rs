@@ -58,6 +58,10 @@ pub struct HarnessArgs {
     /// Print log messages to stderr, rather than only printing test runner progress.
     #[arg(long, short = 'v')]
     pub(crate) verbose: bool,
+
+    /// Has the same effect as `--format=terse`. Recognized for compatibility.
+    #[arg(long)]
+    pub quiet: bool,
 }
 
 #[derive(Debug, clap::Parser)]
@@ -112,7 +116,7 @@ where
 {
     let HarnessArgs {
         ignored,
-        format,
+        mut format,
         nocapture: _, // We never capture
         ref filters,
         exact,
@@ -122,8 +126,12 @@ where
                 ref dump_test_universes,
                 overwrite,
             },
+        quiet,
         verbose: _, // handled by initialize_logging()
     } = *args;
+    if quiet {
+        format = Format::Terse;
+    }
 
     // Gather tests (don't run them yet).
     let mut test_table: BTreeMap<String, TestCase> = BTreeMap::new();
