@@ -327,6 +327,7 @@ impl Analysis {
         !self.occupied_planes[face][0].0.is_empty()
     }
 
+    #[inline]
     fn pbox_to_rect(&self, face: Face, pbox: PlaneBox) -> Rect {
         let t = face.face_transform(self.resolution.into()).inverse();
         Rect::from_points([

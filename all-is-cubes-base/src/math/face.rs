@@ -420,7 +420,7 @@ impl Face {
     /// To work with floating-point coordinates, use `.face_transform().to_matrix().to_free()`.
     #[must_use]
     #[rustfmt::skip]
-    #[allow(clippy::missing_inline_in_public_items)]
+    #[inline]
     pub const fn face_transform(self, scale: GridCoordinate) -> Gridgid {
         self.rotation_from_nz().to_positive_octant_transform(scale)
     }
