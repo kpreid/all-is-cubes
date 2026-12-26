@@ -1767,7 +1767,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tinytemplate",
- "walkdir",
+ "walkdir 2.5.0",
 ]
 
 [[package]]
@@ -3313,7 +3313,7 @@ dependencies = [
  "log",
  "simd_cesu8",
  "thiserror 2.0.18",
- "walkdir",
+ "walkdir 2.5.0",
  "windows-link",
 ]
 
@@ -3521,9 +3521,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.189"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libdeflate-sys"
@@ -5295,7 +5295,7 @@ dependencies = [
  "jiff",
  "sha2",
  "unindent",
- "walkdir",
+ "walkdir 2.5.0",
 ]
 
 [[package]]
@@ -6456,7 +6456,7 @@ dependencies = [
  "snapbox-macros",
  "tempfile",
  "wait-timeout",
- "walkdir",
+ "walkdir 2.5.0",
  "windows-sys 0.61.2",
 ]
 
@@ -7364,6 +7364,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "walkdir"
+version = "3.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
+dependencies = [
+ "cc",
+ "libc",
+ "same-file",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "want"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8222,7 +8234,7 @@ dependencies = [
  "serde_json",
  "strum 0.28.0",
  "toml_edit",
- "walkdir",
+ "walkdir 3.1.1",
  "xshell",
 ]
 
