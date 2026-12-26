@@ -90,9 +90,11 @@ pub(crate) fn capacity_bytes<T>(v: &alloc::vec::Vec<T>) -> usize {
 }
 
 /// Returns the bytes allocated by a `SmallVec`, ignoring what might be owned by its elements.
-pub(crate) fn smallvec_capacity_bytes<T: smallvec::Array>(v: &smallvec::SmallVec<T>) -> usize {
+pub(crate) fn smallvec_capacity_bytes<T, const INLINE: usize>(
+    v: &smallvec::SmallVec<T, INLINE>,
+) -> usize {
     if v.spilled() {
-        v.capacity() * size_of::<T::Item>()
+        v.capacity() * size_of::<T>()
     } else {
         0
     }

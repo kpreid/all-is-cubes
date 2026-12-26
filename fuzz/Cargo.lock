@@ -146,7 +146,7 @@ dependencies = [
  "mutants 0.0.4",
  "num-traits",
  "ordered-float",
- "smallvec",
+ "smallvec 2.0.0",
  "visibility",
 ]
 
@@ -280,7 +280,7 @@ dependencies = [
  "log",
  "nonmax",
  "slotmap",
- "smallvec",
+ "smallvec 1.15.2",
  "thiserror",
  "variadics_please",
 ]
@@ -992,7 +992,7 @@ dependencies = [
  "arrayvec",
  "euclid",
  "polycool",
- "smallvec",
+ "smallvec 1.15.2",
 ]
 
 [[package]]
@@ -1162,7 +1162,7 @@ dependencies = [
  "arrayvec",
  "bitflags",
  "half",
- "mutants 0.0.3",
+ "mutants 0.0.4",
  "naga",
  "once_cell",
  "proc-macro2",
@@ -1195,7 +1195,7 @@ source = "git+https://github.com/kpreid/naga-rust/?rev=35e6ceb0fded76dd0bfcc7704
 dependencies = [
  "bytemuck",
  "half",
- "mutants 0.0.3",
+ "mutants 0.0.4",
  "num-traits",
  "paste",
 ]
@@ -1321,7 +1321,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall",
- "smallvec",
+ "smallvec 1.15.2",
  "windows-link",
 ]
 
@@ -1518,7 +1518,7 @@ dependencies = [
  "foldhash",
  "font-types",
  "once_cell",
- "smallvec",
+ "smallvec 1.15.2",
  "yoke",
 ]
 
@@ -1707,6 +1707,12 @@ name = "smallvec"
 version = "1.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
+
+[[package]]
+name = "smallvec"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67e30a71d94fb456138fe66a47afec4a944113e0ae911e6f58237c089ed39915"
 
 [[package]]
 name = "spin"
@@ -2047,7 +2053,7 @@ dependencies = [
  "log",
  "profiling",
  "raw-window-handle",
- "smallvec",
+ "smallvec 1.15.2",
  "static_assertions",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -2081,7 +2087,7 @@ dependencies = [
  "raw-window-handle",
  "rustc-hash 1.1.0",
  "scopeguard",
- "smallvec",
+ "smallvec 1.15.2",
  "thiserror",
  "wgpu-core-deps-linux-android-bsd",
  "wgpu-core-deps-windows",

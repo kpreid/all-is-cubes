@@ -265,7 +265,7 @@ dependencies = [
  "ordered-float 5.5.0",
  "pretty_assertions",
  "rayon",
- "smallvec",
+ "smallvec 2.0.0",
  "tinytemplate",
  "visibility",
 ]
@@ -1028,7 +1028,7 @@ dependencies = [
  "nonmax",
  "serde",
  "slotmap",
- "smallvec",
+ "smallvec 1.15.2",
  "thiserror 2.0.18",
  "variadics_please",
 ]
@@ -1116,7 +1116,7 @@ dependencies = [
  "glam",
  "indexmap",
  "serde",
- "smallvec",
+ "smallvec 1.15.2",
  "smol_str",
  "thiserror 2.0.18",
  "uuid",
@@ -2879,7 +2879,7 @@ dependencies = [
  "httpdate",
  "itoa",
  "pin-project-lite",
- "smallvec",
+ "smallvec 1.15.2",
  "tokio",
  "want",
 ]
@@ -2982,7 +2982,7 @@ dependencies = [
  "icu_normalizer_data",
  "icu_properties",
  "icu_provider",
- "smallvec",
+ "smallvec 1.15.2",
  "zerovec",
 ]
 
@@ -3046,7 +3046,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
 dependencies = [
  "idna_adapter",
- "smallvec",
+ "smallvec 1.15.2",
  "utf8_iter",
 ]
 
@@ -3447,7 +3447,7 @@ dependencies = [
  "arrayvec",
  "euclid",
  "polycool",
- "smallvec",
+ "smallvec 1.15.2",
 ]
 
 [[package]]
@@ -3813,7 +3813,7 @@ dependencies = [
  "arrayvec",
  "bitflags 2.13.1",
  "half",
- "mutants 0.0.3",
+ "mutants 0.0.4",
  "naga",
  "once_cell",
  "proc-macro2",
@@ -3846,7 +3846,7 @@ source = "git+https://github.com/kpreid/naga-rust/?rev=35e6ceb0fded76dd0bfcc7704
 dependencies = [
  "bytemuck",
  "half",
- "mutants 0.0.3",
+ "mutants 0.0.4",
  "num-traits",
  "paste",
 ]
@@ -4596,7 +4596,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall 0.5.18",
- "smallvec",
+ "smallvec 1.15.2",
  "windows-link",
 ]
 
@@ -5308,7 +5308,7 @@ dependencies = [
  "half",
  "parking_lot",
  "re_byte_size_derive",
- "smallvec",
+ "smallvec 1.15.2",
  "vec1",
 ]
 
@@ -5699,7 +5699,7 @@ dependencies = [
  "re_tracing",
  "re_types_core",
  "serde",
- "smallvec",
+ "smallvec 1.15.2",
  "thiserror 2.0.18",
  "uuid",
 ]
@@ -5832,7 +5832,7 @@ dependencies = [
  "foldhash 0.2.0",
  "font-types",
  "once_cell",
- "smallvec",
+ "smallvec 1.15.2",
  "yoke",
 ]
 
@@ -6409,6 +6409,12 @@ name = "smallvec"
 version = "1.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
+
+[[package]]
+name = "smallvec"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67e30a71d94fb456138fe66a47afec4a944113e0ae911e6f58237c089ed39915"
 
 [[package]]
 name = "smol-macros"
@@ -7312,7 +7318,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eab68b56840f69efb0fefbe3ab6661499217ffdc58e2eef7c3f6f69835386322"
 dependencies = [
  "serde",
- "smallvec",
+ "smallvec 1.15.2",
 ]
 
 [[package]]
@@ -7555,7 +7561,7 @@ dependencies = [
  "naga",
  "profiling",
  "raw-window-handle",
- "smallvec",
+ "smallvec 1.15.2",
  "static_assertions",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -7589,7 +7595,7 @@ dependencies = [
  "raw-window-handle",
  "rustc-hash 1.1.0",
  "scopeguard",
- "smallvec",
+ "smallvec 1.15.2",
  "thiserror 2.0.18",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
@@ -7677,7 +7683,7 @@ dependencies = [
  "raw-window-metal",
  "renderdoc-sys",
  "scopeguard",
- "smallvec",
+ "smallvec 1.15.2",
  "static_assertions",
  "thiserror 2.0.18",
  "wasm-bindgen",

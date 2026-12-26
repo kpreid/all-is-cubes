@@ -1155,7 +1155,7 @@ impl TransparentMeta {
         index_range: Range { start: 0, end: 0 },
         // If there is nothing to sort, then it's always sorted!
         depth_sort_validity: Aabb::EVERYWHERE,
-        dynamic_sub_ranges: SmallVec::new_const(),
+        dynamic_sub_ranges: SmallVec::new(),
     };
 
     pub(crate) fn needs_static_sort(&self) -> bool {
@@ -1247,7 +1247,7 @@ impl HeapUsage for TransparentMeta {
 // -------------------------------------------------------------------------------------------------
 
 /// Type of [`TransparentMeta::dynamic_sub_ranges`].
-type DynamicSubRanges = SmallVec<[Range<IndexBound>; DYNAMIC_SUB_RANGE_SMALL_LEN]>;
+type DynamicSubRanges = SmallVec<Range<IndexBound>, DYNAMIC_SUB_RANGE_SMALL_LEN>;
 
 /// Chosen to fit as many elements as possible without increasing the overall size of the
 /// `SmallVec`.
@@ -1256,7 +1256,10 @@ const DYNAMIC_SUB_RANGE_SMALL_LEN: usize =
 
 /// Test that `DYNAMIC_SUB_RANGE_SMALL_LEN` is not too large.
 const _: () = {
-    debug_assert!(size_of::<DynamicSubRanges>() == size_of::<SmallVec<[Range<IndexBound>; 1]>>());
+    debug_assert!(
+        size_of::<DynamicSubRanges>() == size_of::<SmallVec<Range<IndexBound>, 1>>(),
+        "DYNAMIC_SUB_RANGE_SMALL_LEN needs to be set smaller"
+    );
 };
 
 // -------------------------------------------------------------------------------------------------
