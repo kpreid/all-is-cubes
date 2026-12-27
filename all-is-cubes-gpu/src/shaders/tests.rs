@@ -32,7 +32,7 @@ fn bl_resources(camera: &Camera) -> blocks_and_lines::Resources<'static> {
         rt::texture::Texture3d {
             dimensions: rt::Vec3::new(ONE, ONE, ONE),
             mip_levels: ONE,
-            data: &rt::texture::Constant::new(rt::Vec4::<u32>::ZERO) as _,
+            data: &rt::texture::Constant::new(rt::Vec4::<f32>::ZERO) as _,
         }
     };
     let dummy_2d = const {
@@ -45,6 +45,7 @@ fn bl_resources(camera: &Camera) -> blocks_and_lines::Resources<'static> {
     blocks_and_lines::Resources {
         camera: blocks_and_lines::ShaderSpaceCamera::from_camera(camera),
         light_texture: dummy_3d_u32,
+        light_nearest_sampler: rt::texture::Sampler,
         block_g0_reflectance: dummy_3d,
         block_g1_reflectance: dummy_3d,
         block_g1_emission: dummy_3d,

@@ -56,12 +56,13 @@ struct WgpuLinesVertex {
 @group(0) @binding(0) var<uniform> camera: ShaderSpaceCamera;
 
 // This group is named space_texture_bind_group_layout in the code.
-@group(1) @binding(0) var light_texture: texture_3d<u32>;
+@group(1) @binding(0) var light_texture: texture_3d<f32>;
 @group(1) @binding(1) var block_g0_reflectance: texture_3d<f32>;
 @group(1) @binding(2) var block_g1_reflectance: texture_3d<f32>;
 @group(1) @binding(3) var block_g1_emission: texture_3d<f32>;
 @group(1) @binding(4) var skybox_texture: texture_cube<f32>;
 @group(1) @binding(5) var skybox_sampler: sampler;
+@group(1) @binding(6) var light_nearest_sampler: sampler;
 
 // This group is named blocks_static_bind_group in the code.
 @group(2) @binding(0) var debug_font_texture: texture_2d<f32>;
@@ -723,32 +724,27 @@ fn antialias_texel_coordinates(texel_coordinates: vec3<f32>) -> vec3<f32> {
 /// excluding opaque blocks, while the -1 value indicates values that should be
 /// truly ignored.
 fn light_texture_fetch(fragment_position: vec3<f32>) -> vec4<f32> {
-    var lookup_position = vec3<i32>(floor(fragment_position));
-    
-    // Implement wrapping (not automatic since we're not using a sampler).
-    // Wrapping is used to handle negative cube coordinates, and also
-    // circular buffering of the local light in an unbounded world.
-    let size: vec3<i32> = vec3<i32>(textureDimensions(light_texture, 0));
-    lookup_position = (lookup_position % size + size) % size;
-
-    let texel: vec4<u32> = textureLoad(light_texture, lookup_position, 0);
-    let packed_light = vec3<i32>(texel.rgb);
+    // TODO: Compare the efficiency of passing in the dimensions (or, scale factor) as uniforms.
+    let lookup_position =
+        (floor(fragment_position) + 0.5) / vec3f(textureDimensions(light_texture, 0));
+    let texel: vec4f =
+        textureSampleLevel(light_texture, light_nearest_sampler, lookup_position, 0);
 
     // Decode logarithmic representation.
     // Exception: A texel value of exactly 0 is taken as 0, not the lowest power of 2.
-    let not_zero: vec3<bool> = packed_light > vec3<i32>(0);
-    // These constants must match those in `all_is_cubes::space::light::data`.
-    const log_offset: i32 = 144;
-    const log_scale_inverse: f32 = 1.0/10.0;
+    let not_zero: vec3<bool> = texel.rgb > vec3f(0);
+    // These constants must match those in `all_is_cubes::space::light::data`
+    // (except for the scaling by 255).
+    const log_offset: f32 = 144.0 / 255.0;
+    const log_scale_inverse: f32 = 255.0 / 10.0;
     let unpacked_light: vec3<f32> = exp2(
-        vec3<f32>(packed_light - log_offset) * log_scale_inverse
+        (texel.rgb - log_offset) * log_scale_inverse
     ) * vec3<f32>(not_zero);
 
     // See all_is_cubes::space::LightStatus for the value this is interpreting.
     // The enum values are grouped into approximately {0, 128, 255}, so multiplying by 2 and
     // rounding produces -1, 0, and 1 without any conditionals.
-    // TODO: Now that we're reading integer values, this is unnecessarily circuitous
-    let status: f32 = round((f32(texel.a) / 255.0) * 2.0 - 1.0);
+    let status: f32 = round(texel.a * 2.0 - 1.0);
 
     // TODO: Return a struct instead of an unexplained vec4
 

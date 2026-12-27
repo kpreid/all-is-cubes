@@ -88,6 +88,9 @@ pub(crate) struct Pipelines {
     /// A sampler configured for linear, non-mipmapped sampling, for use in resampling frames.
     pub(crate) linear_sampler: wgpu::Sampler,
 
+    /// A sampler configured for nearest, wrapping sampling, for the space light texture.
+    pub(crate) light_nearest_sampler: wgpu::Sampler,
+
     /// A sampler configured for rendering the `SpaceRenderer`'s skybox texture.
     pub(crate) skybox_sampler: wgpu::Sampler,
 
@@ -160,7 +163,7 @@ impl Pipelines {
                         ty: wgpu::BindingType::Texture {
                             multisampled: false,
                             view_dimension: wgpu::TextureViewDimension::D3,
-                            sample_type: wgpu::TextureSampleType::Uint,
+                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
                         },
                         count: None,
                     },
@@ -184,6 +187,13 @@ impl Pipelines {
                         binding: 5,
                         visibility: wgpu::ShaderStages::FRAGMENT,
                         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                    // Light texture sampler
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 6,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
                         count: None,
                     },
                 ],
@@ -813,6 +823,16 @@ impl Pipelines {
             ..Default::default()
         });
 
+        let light_nearest_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("Pipelines::light_nearest_sampler"),
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            address_mode_w: wgpu::AddressMode::Repeat,
+            ..Default::default()
+        });
+
         let skybox_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Pipelines::skybox_sampler"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -895,6 +915,7 @@ impl Pipelines {
             #[cfg(feature = "rerun")]
             rerun_copy_pipeline,
             linear_sampler,
+            light_nearest_sampler,
             skybox_sampler,
             blocks_static_bind_group,
             info_text_font,

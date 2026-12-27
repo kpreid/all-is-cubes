@@ -190,7 +190,7 @@ impl LightTexture {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
             texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D3),
-            format: wgpu::TextureFormat::Rgba8Uint,
+            format: wgpu::TextureFormat::Rgba8Unorm,
             view_formats: &[],
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST

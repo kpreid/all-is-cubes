@@ -954,6 +954,10 @@ pub(crate) fn create_space_bind_group(
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&pipelines.skybox_sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::Sampler(&pipelines.light_nearest_sampler),
+            },
         ],
         label: Some(&format!("{space_label} space_bind_group")),
     })
