@@ -452,7 +452,7 @@ fn raymarch_volumetric(ctx: BlockFragmentContext, resolution: f32) -> vec4<f32> 
     );
 
     let atlas_id = get_atlas_id(ctx);
-    let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
+    let clamp_box = unpack_clamp_box(ctx.in.clamp_min_max);
     // TODO(volumetric): light should be obtained from the actual raymarch position, but that is
     // slow. Fix this by computing the local lighting environment in the vertex shader, then
     // interpolating across that data.
@@ -497,7 +497,7 @@ fn raymarch_volumetric(ctx: BlockFragmentContext, resolution: f32) -> vec4<f32> 
     var previous_t_distance: f32 = 0.0;
 
     while accum_transmittance > 1e-4 && all(
-        (current_voxel >= clamp_rect.min) & (current_voxel < clamp_rect.max)
+        (current_voxel >= clamp_box.min) & (current_voxel < clamp_box.max)
     ) {
         step_count += 1;
         if step_count > 100 {
@@ -583,8 +583,8 @@ fn get_material(ctx: BlockFragmentContext) -> Material {
         // Texture coordinates.
         let atlas_id = get_atlas_id(ctx);
 
-        let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
-        let clamped: vec3f = clamp(ctx.in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
+        let clamp_box = unpack_clamp_box(ctx.in.clamp_min_max);
+        let clamped: vec3f = clamp(ctx.in.color_or_texture.xyz, clamp_box.min, clamp_box.max);
         // Note that coordinate rounding towards zero (truncation) is effectively floor(),
         // since the input is nonnegative.
         return get_material_from_texture_unfiltered(vec3i(clamped), atlas_id);
@@ -603,11 +603,11 @@ fn get_material_antialiased_opaque(ctx: BlockFragmentContext) -> Material {
     let atlas_id = get_atlas_id(ctx);
     if atlas_id != VERTEX_COLOR_ATLAS_ID {
         // Texture coordinates.
-        let clamp_rect = unpack_clamp_rect(ctx.in.clamp_min_max);
+        let clamp_box = unpack_clamp_box(ctx.in.clamp_min_max);
 
         if antialiasing_option != 0 {
             let warped: vec3f = antialias_texel_coordinates(ctx.in.color_or_texture.xyz);
-            let clamped_and_warped: vec3f = clamp(warped, clamp_rect.min, clamp_rect.max);
+            let clamped_and_warped: vec3f = clamp(warped, clamp_box.min, clamp_box.max);
             let interpolated_material =
                 get_material_from_texture_linear(clamped_and_warped, atlas_id);
             if interpolated_material.reflectance.a == 1.0 {
@@ -625,7 +625,7 @@ fn get_material_antialiased_opaque(ctx: BlockFragmentContext) -> Material {
         
         // Non-antialiasing lookup
         {
-            let clamped: vec3f = clamp(ctx.in.color_or_texture.xyz, clamp_rect.min, clamp_rect.max);
+            let clamped: vec3f = clamp(ctx.in.color_or_texture.xyz, clamp_box.min, clamp_box.max);
             // Note that coordinate rounding towards zero (truncation) is effectively floor(),
             // since the input is nonnegative.
             return get_material_from_texture_unfiltered(vec3i(clamped), atlas_id);
@@ -977,7 +977,7 @@ fn pick_text_uv(in: BlockFragmentInput) -> vec2f {
     if in.color_or_texture[3] < -0.5 {
         // We have texture coordinates.
         let scale = (128.0 / unpack_resolution(in.atlas_id_and_normal_and_resolution_packed));
-        let local_coord = in.color_or_texture.xyz - floor(unpack_clamp_rect(in.clamp_min_max).min);
+        let local_coord = in.color_or_texture.xyz - floor(unpack_clamp_box(in.clamp_min_max).min);
         // Recover 2D from 3D and flip Y
         text_uv_source = vec2f(
             dot(tbn[0], local_coord),
@@ -1025,16 +1025,16 @@ fn render_debug_text(ctx: BlockFragmentContext) -> vec4f {
 
 // --- Data unpacking -----------------------------------------------------------------
 
-struct ClampRect {
+struct ClampBox {
     min: vec3<f32>,
     max: vec3<f32>,
 }
-fn unpack_clamp_rect(clamp_min_max: vec3<u32>) -> ClampRect {
+fn unpack_clamp_box(clamp_min_max: vec3<u32>) -> ClampBox {
     let clamp_min_fixpoint = clamp_min_max & vec3<u32>(0x0000FFFFu);
     let clamp_max_fixpoint = (clamp_min_max & vec3<u32>(0xFFFF0000u)) >> vec3<u32>(16u);
     let clamp_min = vec3<f32>(clamp_min_fixpoint) / 2.0;
     let clamp_max = vec3<f32>(clamp_max_fixpoint) / 2.0;
-    return ClampRect(clamp_min, clamp_max);
+    return ClampBox(clamp_min, clamp_max);
 }
 
 fn unpack_normal(atlas_id_and_normal_and_resolution_packed: u32) -> vec3<f32> {
