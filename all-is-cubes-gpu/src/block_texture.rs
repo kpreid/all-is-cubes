@@ -38,7 +38,7 @@ use crate::vertex::{AtlasTexel, FixTexCoord, TexPoint};
 /// new texels to the actual GPU texture for drawing. Existing allocations will remain
 /// valid regardless.
 #[derive(Clone, Debug)]
-pub struct AtlasAllocator {
+pub(crate) struct AtlasAllocator {
     /// Mutable state tracking for texture and all tiles containing reflectance data only.
     ///
     /// Note on lock ordering: Do not attempt to acquire this lock while a tile's lock is held.
@@ -48,10 +48,8 @@ pub struct AtlasAllocator {
 }
 
 /// Texture tile handle used by [`AtlasAllocator`].
-///
-/// This is public out of necessity but should not generally need to be used.
 #[derive(Clone, Debug)]
-pub struct AtlasTile {
+pub(crate) struct AtlasTile {
     /// Original bounds as requested (not texture coordinates).
     requested_bounds: GridAab,
     /// Bounds expressed in texture coordinates, without any offsets.
@@ -85,10 +83,8 @@ struct WeakTile {
 }
 
 /// Texture plane handle used by [`AtlasAllocator`].
-///
-/// This is public out of necessity but should not generally need to be used.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AtlasPlane {
+pub(crate) struct AtlasPlane {
     tile: AtlasTile,
     requested_bounds: GridAab,
     /// Bounds in texture coordinates, with half-texel insets.

@@ -17,10 +17,8 @@ use crate::DebugLineVertex;
 pub(crate) const DEBUG_INSTANCES: bool = false;
 
 /// Texture coordinates in the 3D atlas textures.
-///
-/// This type is public out of necessity; you should not need to refer to it.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TexPoint {
+pub(crate) struct TexPoint {
     /// Which texture atlas to use; corresponds to [`all_is_cubes_mesh::texture::Channels`].
     pub(crate) atlas_id: u8,
 
@@ -415,13 +413,10 @@ impl DebugLineVertex for WgpuLinesVertex {
 
 /// Fixed-point texture coordinate, with a multiplier of 2 so it can represent edges and
 /// middles of texels (0.0, 0.5, 1.0, 1.5, ...)
-///
-/// This type should not be used directly; it is public as an element of [`BPosition`]'s
-/// trait implementations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 #[allow(unnameable_types)]
 #[repr(C)]
-pub struct FixTexCoord(u16);
+pub(crate) struct FixTexCoord(u16);
 
 impl FixTexCoord {
     // TODO: tighter bounds assertions
