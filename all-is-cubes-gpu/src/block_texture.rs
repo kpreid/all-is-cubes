@@ -28,7 +28,7 @@ use crate::common::{BlockTextureInfo, Identified, Msw};
 use crate::fix::AbsTc;
 use crate::glue::{size3d_to_extent, write_texture_by_aab};
 use crate::octree_alloc::{Alloctree, AlloctreeHandle};
-use crate::vertex::{AtlasTexel, TexPoint};
+use crate::vertex::{AtlasTexel, RelativeClampBox, TexPoint};
 
 //--------------------------------------------------------------------------------------------------
 // Types
@@ -344,13 +344,14 @@ impl texture::Tile for AtlasTile {
     fn grid_to_texcoord_3d(&self, in_tile_grid: texture::TilePoint) -> Self::Point {
         // TODO: assert in bounds, just in case
         let float_point = (in_tile_grid + self.offset.to_vector().map(|c| c as f32)).cast_unit();
+        let tc = float_point.map(AbsTc::from_float);
         TexPoint {
             atlas_id: match self.channels {
                 Channels::Reflectance => 0,
                 Channels::ReflectanceEmission => 1,
             },
-            tc: float_point.map(AbsTc::from_float),
-            clamp_box: self.clamp_box_3d,
+            tc,
+            relative_clamp_box: RelativeClampBox::from_tc_and_box(tc, self.clamp_box_3d),
         }
     }
 
@@ -704,9 +705,11 @@ impl texture::Plane for AtlasPlane {
     type Point = TexPoint;
 
     fn grid_to_texcoord(&self, in_tile_grid: texture::TilePoint) -> Self::Point {
+        // TODO: this computes an unnecessary clamp box; refactor to avoid that.
+        let point_3d = self.tile.grid_to_texcoord_3d(in_tile_grid);
         TexPoint {
-            clamp_box: self.clamp_box,
-            ..self.tile.grid_to_texcoord_3d(in_tile_grid)
+            relative_clamp_box: RelativeClampBox::from_tc_and_box(point_3d.tc, self.clamp_box),
+            ..point_3d
         }
     }
 }

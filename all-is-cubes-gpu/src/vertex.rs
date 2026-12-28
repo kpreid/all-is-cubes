@@ -10,7 +10,7 @@ use all_is_cubes::util::{ConciseDebug, NoAlternateDebug, Refmt};
 use all_is_cubes_mesh::{self as mesh, BlockVertex, Vertex};
 
 use crate::DebugLineVertex;
-use crate::fix::{AbsTc, Vec2AbsTc};
+use crate::fix::{AbsTc, RelTc, Vec3RelTc};
 
 // -------------------------------------------------------------------------------------------------
 
@@ -28,8 +28,17 @@ pub(crate) struct TexPoint {
 
     /// Bounding box of the allocation within the atlas, which interpolated texture coordinates are
     /// not to exceed.
-    pub(crate) clamp_box: Box3D<AbsTc, AtlasTexel>,
+    pub(crate) relative_clamp_box: RelativeClampBox,
 }
+
+/// Compact representation of a texture coordinate clamp box.
+///
+/// All coordinates of this box are stored **relative to the vertex’s texture coordinate**.
+/// The first [`Vec3RelTc`] is the lower bounds, implicitly negative,
+/// and the second is the upper bounds, implicitly positive.
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)] // TODO: custom Debug
+#[repr(C)]
+pub(crate) struct RelativeClampBox([Vec3RelTc; 2]);
 
 /// Coordinate system for texels in the 3D atlas texture.
 #[doc(hidden)]
@@ -120,15 +129,7 @@ pub(crate) struct BColor {
 
     /// Interpolated texture coordinates are clamped to be within these ranges,
     /// to avoid bleeding.
-    ///
-    /// # Note on data packing
-    ///
-    /// One might wonder if we could pack this smaller by using relative coordinates — (min,size)
-    /// instead of (min,max). The size is at most 256, so we need 9 bits per size, so the total
-    /// number of bits for a full box would be (16 + 9) × 3 = 75 bits, which still exceeds
-    /// 64 bits. Therefore, we cannot do better here without using spare bits from
-    /// `color_or_texture` — which is possible but not simple.
-    clamp_min_max: [Vec2AbsTc; 3],
+    relative_clamp_box: RelativeClampBox,
 }
 
 impl BPosition {
@@ -185,16 +186,18 @@ impl BColor {
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &wgpu::vertex_attr_array![
             2 => Uint32x2, // color_or_texture, f16s packed into u32s
-            3 => Uint32x3, // clamp_min_max
+            3 => Uint32x2, // relative_clamp_min_max_packed
             // location numbers must not clash with WgpuInstanceData
         ],
     };
 
     fn clamp_box(&self) -> Box3D<f32, AtlasTexel> {
-        let min_max = self.clamp_min_max.map(Vec2AbsTc::unpack);
+        let [tc @ .., _] = self.color_or_texture;
+        let tc = Point3D::from(tc.map(f16::to_f32));
+        let [rel_min, rel_max] = self.relative_clamp_box.0.map(Vec3RelTc::unpack);
         Box3D {
-            min: Point3D::from(min_max.map(|[min, _]| f32::from(min))),
-            max: Point3D::from(min_max.map(|[_, max]| f32::from(max))),
+            min: tc - Vector3D::from(rel_min.map(f32::from)),
+            max: tc + Vector3D::from(rel_max.map(f32::from)),
         }
     }
 }
@@ -231,7 +234,7 @@ impl Vertex for BPosition {
                     },
                     BColor {
                         color_or_texture: color_attribute.map(f16::from_f32),
-                        clamp_min_max: [Vec2AbsTc(0); _],
+                        relative_clamp_box: RelativeClampBox::ARBITRARY, // unused
                     },
                 )
             }
@@ -240,7 +243,7 @@ impl Vertex for BPosition {
                     TexPoint {
                         tc,
                         atlas_id,
-                        clamp_box,
+                        relative_clamp_box,
                     },
                 resolution,
             } => (
@@ -256,7 +259,7 @@ impl Vertex for BPosition {
                         tc.z.to_f16(),
                         f16::NEG_ONE - f16::from(atlas_id),
                     ],
-                    clamp_min_max: clamp_box.min.zip(clamp_box.max, AbsTc::pack).into(),
+                    relative_clamp_box,
                 },
             ),
         }
@@ -323,7 +326,7 @@ impl fmt::Debug for BColor {
             ds.field("rgba", &color);
         } else {
             ds.field("color_or_texture (invalid)", &self.color_or_texture);
-            ds.field("clamp_min_max", &self.clamp_min_max);
+            ds.field("relative_clamp_box", &self.relative_clamp_box);
         }
         ds.finish()
     }
@@ -408,6 +411,24 @@ impl DebugLineVertex for WgpuLinesVertex {
 
 // -------------------------------------------------------------------------------------------------
 
+impl RelativeClampBox {
+    pub const ARBITRARY: Self = Self([Vec3RelTc(0); _]);
+
+    pub(crate) fn from_tc_and_box(
+        tc: Point3D<AbsTc, AtlasTexel>,
+        clamp_box: Box3D<AbsTc, AtlasTexel>,
+    ) -> Self {
+        let min_negated = tc.zip(clamp_box.min, AbsTc::subtract_to_rel);
+        let max = clamp_box.max.zip(tc, AbsTc::subtract_to_rel);
+        Self([
+            RelTc::pack(min_negated.to_array()),
+            RelTc::pack(max.to_array()),
+        ])
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+
 /// Packs text into the WGSL-compatible `debug_text: vec4<u32>` format.
 /// If the input is too long, silently truncates it.
 fn format_into_debug_text_vector(message: &dyn fmt::Display) -> [u32; 4] {
@@ -450,7 +471,7 @@ fn format_into_debug_text_vector(message: &dyn fmt::Display) -> [u32; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fix::AbsTc;
+    use crate::fix::{AbsTc, RelTc};
     use all_is_cubes::math::{Face, Rgba};
     use pretty_assertions::assert_eq;
     use std::format;
@@ -461,7 +482,7 @@ mod tests {
     #[test]
     fn vertex_size() {
         assert_eq!(size_of::<BPosition>(), 8);
-        assert_eq!(size_of::<BColor>(), 20);
+        assert_eq!(size_of::<BColor>(), 16);
         assert_eq!(size_of::<WgpuLinesVertex>(), 28);
     }
 
@@ -501,18 +522,14 @@ mod tests {
                         AbsTc::from_int(102),
                         AbsTc::from_int(103),
                     ),
-                    clamp_box: Box3D {
-                        min: Point3D::new(
-                            AbsTc::from_int(100),
-                            AbsTc::from_int(100),
-                            AbsTc::from_int(100),
-                        ),
-                        max: Point3D::new(
-                            AbsTc::from_int(200),
-                            AbsTc::from_int(200),
-                            AbsTc::from_int(200),
-                        ),
-                    },
+                    relative_clamp_box: RelativeClampBox([
+                        RelTc::pack([RelTc::from_int(1), RelTc::from_int(2), RelTc::from_int(3)]),
+                        RelTc::pack([
+                            RelTc::from_int(99),
+                            RelTc::from_int(98),
+                            RelTc::from_int(97),
+                        ]),
+                    ]),
                 },
                 resolution: Resolution::R32,
             },

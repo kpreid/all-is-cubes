@@ -8,7 +8,8 @@ use all_is_cubes::euclid::{size2, vec2};
 use all_is_cubes::math::{Rgb, ps32};
 use all_is_cubes_render::camera::{self, Camera, GraphicsOptions, Viewport};
 
-use super::{blocks_and_lines, postprocess};
+use crate::fix::{AbsTc, RelTc, Vec2AbsTc};
+use crate::shaders::{blocks_and_lines, postprocess};
 
 // -------------------------------------------------------------------------------------------------
 
@@ -54,6 +55,13 @@ fn bl_resources(camera: &Camera) -> blocks_and_lines::Resources<'static> {
         debug_font_texture: dummy_2d,
         block_linear_sampler: rt::texture::Sampler,
     }
+}
+
+fn bl_resources_dont_care() -> blocks_and_lines::Resources<'static> {
+    bl_resources(&Camera::new(
+        GraphicsOptions::default(),
+        Viewport::ARBITRARY,
+    ))
 }
 
 /// Build a resource struct adequate to execute [`postprocess`] shader functions.
@@ -114,8 +122,7 @@ fn modulo_consistency() {
 
 #[test]
 fn scale_to_integer_step_consistency() {
-    let camera = Camera::new(GraphicsOptions::default(), Viewport::ARBITRARY);
-    let resources = bl_resources(&camera);
+    let resources = bl_resources_dont_care();
 
     for case @ (s, ds) in [
         (-0.5f32, -0.25),
@@ -181,4 +188,27 @@ fn encode_srgb_consistency() {
             "{linear:?} {shader_encoded:?} {reference_encoded:?}",
         )
     }
+}
+
+#[test]
+fn absolutize_clamp_box() {
+    let resources = bl_resources_dont_care();
+    let tc = rt::Vec3::new(100., 200., 300.);
+    let low_rel = [-0.5, 0.0, 10.0];
+    let high_rel = [1.0, 2.0, 3.0];
+    let packed_box = rt::Vec2::new(
+        RelTc::pack(low_rel.map(RelTc::from_float)).0,
+        RelTc::pack(high_rel.map(RelTc::from_float)).0,
+    );
+
+    let absolute: rt::Vec3<u32> = resources.absolutize_clamp_box(tc, packed_box);
+
+    assert_eq!(
+        absolute.to_array().map(|value| Vec2AbsTc(value).unpack()),
+        [
+            [AbsTc::from_float(100.5), AbsTc::from_float(101.0)],
+            [AbsTc::from_float(200.0), AbsTc::from_float(202.0)],
+            [AbsTc::from_float(290.0), AbsTc::from_float(303.0)],
+        ]
+    );
 }

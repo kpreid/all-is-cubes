@@ -138,7 +138,7 @@ pub(crate) struct Vec2AbsTc(pub u32);
 
 impl Vec2AbsTc {
     /// Reverses [`AbsTc::pack()`].
-    pub(crate) fn unpack(self) -> [AbsTc; 2] {
+    pub fn unpack(self) -> [AbsTc; 2] {
         [AbsTc(self.0 as u16), AbsTc((self.0 >> 16) as u16)]
     }
 }
@@ -197,7 +197,8 @@ mod tests {
             AbsTc::from_float(unpacked[0]),
             AbsTc::from_float(unpacked[1]),
         );
-        assert_eq!(actual_packed.unpack().map(f32::from), unpacked);
+        let unpacked_roundtrip = actual_packed.unpack().map(f32::from);
+        assert_eq!(unpacked, unpacked_roundtrip);
     }
 
     #[test]

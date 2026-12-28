@@ -37,7 +37,7 @@ struct WgpuBlockVertex {
     @location(0) cube_packed: u32,
     @location(1) position_in_cube_and_normal_and_resolution_packed: u32,
     @location(2) color_or_texture_packed: vec2<u32>,
-    @location(3) clamp_min_max: vec3<u32>,
+    @location(3) relative_clamp_box: vec2<u32>,
 }
 
 /// Mirrors `struct WgpuInstanceData` on the Rust side.
@@ -140,12 +140,18 @@ fn block_vertex_main(
         unpack2x16float(input.color_or_texture_packed.y),
     );
 
-    // Unpack texture atlas ID.
+    // Unpack texture atlas ID and clamp box.
     var atlas_id: u32;
+    var abs_clamp_box_packed: vec3u;
     if color_or_texture[3] < -0.5 {
         atlas_id = u32(round(-color_or_texture[3] - 1.0));
+        abs_clamp_box_packed = absolutize_clamp_box(
+            color_or_texture.xyz,
+            input.relative_clamp_box,
+        );
     } else {
         atlas_id = VERTEX_COLOR_ATLAS_ID;
+        abs_clamp_box_packed = vec3u(0);
     }
 
     // Repack atlas ID to replace position_in_cube.
@@ -165,7 +171,7 @@ fn block_vertex_main(
         position_in_cube,
         atlas_id_and_normal_and_resolution_packed,
         color_or_texture,
-        input.clamp_min_max,
+        abs_clamp_box_packed,
         compute_fog(world_position),
         // select() makes data obviously constant if not needed
         select(vec4u(0), instance_input.debug_text, instance_debug_text),
@@ -1025,16 +1031,29 @@ fn render_debug_text(ctx: BlockFragmentContext) -> vec4f {
 
 // --- Data unpacking -----------------------------------------------------------------
 
-struct ClampBox {
+/// Unpack the value that [`RelTc::pack()`] produces on the Rust side,
+/// producing `RelTc` fixed-point values.
+fn unpack_3_rel_tc_fix(packed: u32) -> vec3<u32> {
+    let shifted = vec3u(packed, packed >> 9, packed >> 18);
+    return shifted & vec3u(0x1ff);
+}
+
+struct AbsoluteClampBox {
     min: vec3<f32>,
     max: vec3<f32>,
 }
-fn unpack_clamp_box(clamp_min_max: vec3<u32>) -> ClampBox {
+fn absolutize_clamp_box(unpacked_tc: vec3<f32>, packed_relative_box: vec2<u32>) -> vec3<u32> {
+    let tc_fix = vec3u(unpacked_tc * 2.0);
+    let abs_min_fix = tc_fix - unpack_3_rel_tc_fix(packed_relative_box.x) + vec3u(1);
+    let abs_max_fix = tc_fix + unpack_3_rel_tc_fix(packed_relative_box.y) - vec3u(1);
+    return (abs_min_fix & vec3u(0x0000FFFFu)) | (abs_max_fix << vec3u(16));
+}
+fn unpack_clamp_box(clamp_min_max: vec3<u32>) -> AbsoluteClampBox {
     let clamp_min_fixpoint = clamp_min_max & vec3<u32>(0x0000FFFFu);
     let clamp_max_fixpoint = (clamp_min_max & vec3<u32>(0xFFFF0000u)) >> vec3<u32>(16u);
     let clamp_min = vec3<f32>(clamp_min_fixpoint) / 2.0;
     let clamp_max = vec3<f32>(clamp_max_fixpoint) / 2.0;
-    return ClampBox(clamp_min, clamp_max);
+    return AbsoluteClampBox(clamp_min, clamp_max);
 }
 
 fn unpack_normal(atlas_id_and_normal_and_resolution_packed: u32) -> vec3<f32> {
