@@ -1244,10 +1244,7 @@ mod tests {
         let bounds = Box2D::<i32, ()>::from_size(size2(4, 4));
 
         for case in 0..=u16::MAX {
-            let get_pixel = move |p: Point2D<i32, ()>| {
-                let bit = p.x + p.y * 4;
-                case & (1 << bit) != 0
-            };
+            let get_pixel = move |p: Point2D<i32, ()>| case.bit((p.x + p.y * 4).cast_unsigned());
 
             println!();
             for y in 0..4 {

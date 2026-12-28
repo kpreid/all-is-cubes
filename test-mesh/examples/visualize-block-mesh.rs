@@ -1,3 +1,5 @@
+#![feature(get_set_bit)]
+
 //! Visualize the progression of the block mesh building algorithm using Rerun.
 //!
 //! Note: This is *not* a code sample to be imitated, as it uses unstable/pseudo-private APIs.
@@ -152,12 +154,12 @@ fn make_example_blocks(universe: &mut Universe) -> Vec<Block> {
 
     // Generate a set of blocks which exercise different types of corner.
     let indexing = GridAab::for_block(Resolution::R2).to_vol().unwrap();
-    for i in [0b111, 0b10111, 0b01010011, 0b01111111, 0b01011111] {
+    for i in [0b111u8, 0b10111, 0b01010011, 0b01111111, 0b01011111] {
         blocks.push(
             Block::builder()
                 .display_name(arcstr::format!("corner{i:08b}"))
                 .voxels_fn(Resolution::R2, |cube| {
-                    if i & (1 << (indexing.index(cube).unwrap() as u8)) != 0 {
+                    if i.bit(indexing.index(cube).unwrap() as u32) {
                         block::from_color!(0.5, 0.5, 0.5)
                     } else {
                         block::AIR

@@ -327,7 +327,7 @@ impl OctantMask {
     /// Get the flag for the given octant.
     #[inline]
     pub const fn get(self, octant: Octant) -> bool {
-        self.flags & (1 << octant.to_zmaj_index()) != 0
+        self.flags.bit(octant.to_zmaj_index().into())
     }
 
     /// Set the flag for the given octant.
