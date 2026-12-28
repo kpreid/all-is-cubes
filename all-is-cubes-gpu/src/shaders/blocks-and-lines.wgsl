@@ -1041,17 +1041,18 @@ fn unpack_clamp_rect(clamp_min_max: vec3<u32>) -> ClampRect {
 }
 
 fn unpack_normal(atlas_id_and_normal_and_resolution_packed: u32) -> vec3<f32> {
-    var normal = vec3<f32>(1.0);
     switch ((atlas_id_and_normal_and_resolution_packed >> 24u) & 0xFu) {
-        case 1u { normal = vec3<f32>(-1.0, 0.0, 0.0); }
-        case 2u { normal = vec3<f32>(0.0, -1.0, 0.0); }
-        case 3u { normal = vec3<f32>(0.0, 0.0, -1.0); }
-        case 4u { normal = vec3<f32>(1.0, 0.0, 0.0); }
-        case 5u { normal = vec3<f32>(0.0, 1.0, 0.0); }
-        case 6u { normal = vec3<f32>(0.0, 0.0, 1.0); }
-        default: {}
+        case 1u { return vec3<f32>(-1.0, 0.0, 0.0); }
+        case 2u { return vec3<f32>(0.0, -1.0, 0.0); }
+        case 3u { return vec3<f32>(0.0, 0.0, -1.0); }
+        case 4u { return vec3<f32>(1.0, 0.0, 0.0); }
+        case 5u { return vec3<f32>(0.0, 1.0, 0.0); }
+        case 6u { return vec3<f32>(0.0, 0.0, 1.0); }
+        default: {
+            // should be unreachable
+            return vec3<f32>(1.0);
+        }
     }
-    return normal;
 }
 
 /// Unpacks the vertex normal, then generates arbitrary tangents (always with positive components,
