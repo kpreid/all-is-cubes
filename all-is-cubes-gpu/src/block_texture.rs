@@ -25,9 +25,10 @@ use all_is_cubes::time;
 use all_is_cubes_mesh::texture::{self, Channels, Tile as _};
 
 use crate::common::{BlockTextureInfo, Identified, Msw};
+use crate::fix::AbsTc;
 use crate::glue::{size3d_to_extent, write_texture_by_aab};
 use crate::octree_alloc::{Alloctree, AlloctreeHandle};
-use crate::vertex::{AtlasTexel, FixTexCoord, TexPoint};
+use crate::vertex::{AtlasTexel, TexPoint};
 
 //--------------------------------------------------------------------------------------------------
 // Types
@@ -54,7 +55,7 @@ pub(crate) struct AtlasTile {
     requested_bounds: GridAab,
     /// Bounds expressed in texture coordinates, without any offsets.
     /// Used for volumetric rendering only.
-    clamp_box_3d: Box3D<FixTexCoord, AtlasTexel>,
+    clamp_box_3d: Box3D<AbsTc, AtlasTexel>,
     /// Identifies both the requested channels and the vertex attribute to use to select the
     /// matching texture.
     channels: Channels,
@@ -88,7 +89,7 @@ pub(crate) struct AtlasPlane {
     tile: AtlasTile,
     requested_bounds: GridAab,
     /// Bounds in texture coordinates, with half-texel insets.
-    clamp_box: Box3D<FixTexCoord, AtlasTexel>,
+    clamp_box: Box3D<AbsTc, AtlasTexel>,
 }
 
 #[derive(Debug)]
@@ -287,8 +288,8 @@ impl texture::Allocator for AtlasAllocator {
         let result = AtlasTile {
             requested_bounds,
             clamp_box_3d: Box3D {
-                min: allocated_bounds.min.map(FixTexCoord::from_int),
-                max: allocated_bounds.max.map(FixTexCoord::from_int),
+                min: allocated_bounds.min.map(AbsTc::from_int),
+                max: allocated_bounds.max.map(AbsTc::from_int),
             },
             channels,
             // TODO: generalize Alloctree so it doesn't use Cube here and the units match automatically
@@ -334,14 +335,8 @@ impl texture::Tile for AtlasTile {
             tile: self.clone(),
             requested_bounds,
             clamp_box: Box3D {
-                min: bounds_in_atlas
-                    .lower_bounds()
-                    .map(FixTexCoord::from_int_plus_half)
-                    .cast_unit(),
-                max: bounds_in_atlas
-                    .upper_bounds()
-                    .map(FixTexCoord::from_int_minus_half)
-                    .cast_unit(),
+                min: bounds_in_atlas.lower_bounds().map(AbsTc::from_int_plus_half).cast_unit(),
+                max: bounds_in_atlas.upper_bounds().map(AbsTc::from_int_minus_half).cast_unit(),
             },
         }
     }
@@ -354,7 +349,7 @@ impl texture::Tile for AtlasTile {
                 Channels::Reflectance => 0,
                 Channels::ReflectanceEmission => 1,
             },
-            tc: float_point.map(FixTexCoord::from_float),
+            tc: float_point.map(AbsTc::from_float),
             clamp_box: self.clamp_box_3d,
         }
     }

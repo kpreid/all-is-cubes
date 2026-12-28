@@ -34,6 +34,7 @@ mod bloom;
 mod camera;
 mod common;
 mod everything;
+mod fix;
 mod frame_texture;
 mod glue;
 pub mod headless;

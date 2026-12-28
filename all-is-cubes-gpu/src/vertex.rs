@@ -10,6 +10,7 @@ use all_is_cubes::util::{ConciseDebug, NoAlternateDebug, Refmt};
 use all_is_cubes_mesh::{self as mesh, BlockVertex, Vertex};
 
 use crate::DebugLineVertex;
+use crate::fix::{AbsTc, Vec2AbsTc};
 
 // -------------------------------------------------------------------------------------------------
 
@@ -23,11 +24,11 @@ pub(crate) struct TexPoint {
     pub(crate) atlas_id: u8,
 
     /// Texture coordinates, in units of texels (i.e. the range is 0..256 or similar, not 0..1).
-    pub(crate) tc: Point3D<FixTexCoord, AtlasTexel>,
+    pub(crate) tc: Point3D<AbsTc, AtlasTexel>,
 
     /// Bounding box of the allocation within the atlas, which interpolated texture coordinates are
     /// not to exceed.
-    pub(crate) clamp_box: Box3D<FixTexCoord, AtlasTexel>,
+    pub(crate) clamp_box: Box3D<AbsTc, AtlasTexel>,
 }
 
 /// Coordinate system for texels in the 3D atlas texture.
@@ -120,11 +121,6 @@ pub(crate) struct BColor {
     /// Interpolated texture coordinates are clamped to be within these ranges,
     /// to avoid bleeding.
     ///
-    /// Each `u32` is two packed [`FixTexCoord`], `min | (max << 16)`.
-    ///
-    /// Design note: It would be more straightforward to use `f16` here, but that's a
-    /// WebGPU optional extension.
-    ///
     /// # Note on data packing
     ///
     /// One might wonder if we could pack this smaller by using relative coordinates — (min,size)
@@ -132,7 +128,7 @@ pub(crate) struct BColor {
     /// number of bits for a full box would be (16 + 9) × 3 = 75 bits, which still exceeds
     /// 64 bits. Therefore, we cannot do better here without using spare bits from
     /// `color_or_texture` — which is possible but not simple.
-    clamp_min_max: [u32; 3],
+    clamp_min_max: [Vec2AbsTc; 3],
 }
 
 impl BPosition {
@@ -195,9 +191,10 @@ impl BColor {
     };
 
     fn clamp_box(&self) -> Box3D<f32, AtlasTexel> {
+        let min_max = self.clamp_min_max.map(Vec2AbsTc::unpack);
         Box3D {
-            min: self.clamp_min_max.map(FixTexCoord::unpack_low).into(),
-            max: self.clamp_min_max.map(FixTexCoord::unpack_high).into(),
+            min: Point3D::from(min_max.map(|[min, _]| f32::from(min))),
+            max: Point3D::from(min_max.map(|[_, max]| f32::from(max))),
         }
     }
 }
@@ -234,7 +231,7 @@ impl Vertex for BPosition {
                     },
                     BColor {
                         color_or_texture: color_attribute.map(f16::from_f32),
-                        clamp_min_max: [0, 0, 0],
+                        clamp_min_max: [Vec2AbsTc(0); _],
                     },
                 )
             }
@@ -254,12 +251,12 @@ impl Vertex for BPosition {
                 },
                 BColor {
                     color_or_texture: [
-                        tc.x.into(),
-                        tc.y.into(),
-                        tc.z.into(),
+                        tc.x.to_f16(),
+                        tc.y.to_f16(),
+                        tc.z.to_f16(),
                         f16::NEG_ONE - f16::from(atlas_id),
                     ],
-                    clamp_min_max: clamp_box.min.zip(clamp_box.max, FixTexCoord::pack).into(),
+                    clamp_min_max: clamp_box.min.zip(clamp_box.max, AbsTc::pack).into(),
                 },
             ),
         }
@@ -411,74 +408,6 @@ impl DebugLineVertex for WgpuLinesVertex {
 
 // -------------------------------------------------------------------------------------------------
 
-/// Fixed-point texture coordinate, with a multiplier of 2 so it can represent edges and
-/// middles of texels (0.0, 0.5, 1.0, 1.5, ...)
-#[derive(Clone, Copy, Debug, Eq, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-#[allow(unnameable_types)]
-#[repr(C)]
-pub(crate) struct FixTexCoord(u16);
-
-impl FixTexCoord {
-    // TODO: tighter bounds assertions
-    pub(crate) fn from_float(float_tc: f32) -> Self {
-        debug_assert!(
-            float_tc >= 0.0,
-            "texture coordinate {float_tc:?} should not be negative"
-        );
-        Self((float_tc * 2.).round() as u16)
-    }
-
-    pub(crate) fn from_int(int_tc: u16) -> Self {
-        Self(int_tc * 2)
-    }
-
-    pub(crate) fn from_int_plus_half(int_tc: i32) -> Self {
-        debug_assert!(
-            int_tc >= 0,
-            "texture coordinate {int_tc:?} should not be negative"
-        );
-        Self((int_tc * 2 + 1) as u16)
-    }
-
-    pub(crate) fn from_int_minus_half(int_tc: i32) -> Self {
-        debug_assert!(
-            int_tc > 0,
-            "texture coordinate {int_tc:?} should not be negative or zero"
-        );
-        Self((int_tc * 2 - 1) as u16)
-    }
-
-    /// Packs two [`FixTexCoord`] into a single [`u32`] for use in vertices.
-    pub(crate) fn pack(low: Self, high: Self) -> u32 {
-        u32::from(low.0) | (u32::from(high.0) << 16)
-    }
-
-    /// Reverses [`Self::pack()`], returning the low component as a float.
-    /// Meant for [`fmt::Debug`] only.
-    pub(crate) fn unpack_low(packed: u32) -> f32 {
-        Self(packed as u16).into()
-    }
-
-    /// Reverses [`Self::pack()`], returning the high component as a float.
-    pub(crate) fn unpack_high(packed: u32) -> f32 {
-        Self((packed >> 16) as u16).into()
-    }
-}
-
-impl From<FixTexCoord> for f32 {
-    fn from(tc: FixTexCoord) -> Self {
-        f32::from(tc.0) / 2.
-    }
-}
-
-impl From<FixTexCoord> for f16 {
-    fn from(tc: FixTexCoord) -> Self {
-        f16::from_f32(f32::from(tc.0)) / f16::from(2u8)
-    }
-}
-
-// -------------------------------------------------------------------------------------------------
-
 /// Packs text into the WGSL-compatible `debug_text: vec4<u32>` format.
 /// If the input is too long, silently truncates it.
 fn format_into_debug_text_vector(message: &dyn fmt::Display) -> [u32; 4] {
@@ -521,6 +450,7 @@ fn format_into_debug_text_vector(message: &dyn fmt::Display) -> [u32; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fix::AbsTc;
     use all_is_cubes::math::{Face, Rgba};
     use pretty_assertions::assert_eq;
     use std::format;
@@ -567,20 +497,20 @@ mod tests {
                 pos: TexPoint {
                     atlas_id: 123,
                     tc: Point3D::new(
-                        FixTexCoord::from_int(101),
-                        FixTexCoord::from_int(102),
-                        FixTexCoord::from_int(103),
+                        AbsTc::from_int(101),
+                        AbsTc::from_int(102),
+                        AbsTc::from_int(103),
                     ),
                     clamp_box: Box3D {
                         min: Point3D::new(
-                            FixTexCoord::from_int(100),
-                            FixTexCoord::from_int(100),
-                            FixTexCoord::from_int(100),
+                            AbsTc::from_int(100),
+                            AbsTc::from_int(100),
+                            AbsTc::from_int(100),
                         ),
                         max: Point3D::new(
-                            FixTexCoord::from_int(200),
-                            FixTexCoord::from_int(200),
-                            FixTexCoord::from_int(200),
+                            AbsTc::from_int(200),
+                            AbsTc::from_int(200),
+                            AbsTc::from_int(200),
                         ),
                     },
                 },
@@ -619,17 +549,5 @@ mod tests {
         .0;
         vertex.instantiate_vertex(BPosition::instantiate_block(Cube::new(100, 50, 7)));
         assert_eq!(Vertex::position(&vertex), Point3D::new(100.25, 50.0, 8.0));
-    }
-
-    #[test]
-    fn fix_tex_coord() {
-        for int_part in 0..=256u16 {
-            for frac_part in 0..=1 {
-                let float = f32::from(frac_part).mul_add(0.5, f32::from(int_part));
-                let fix = FixTexCoord::from_float(float);
-                assert_eq!(fix.0, int_part * 2 + frac_part);
-                assert_eq!(float, f32::from(fix));
-            }
-        }
     }
 }
