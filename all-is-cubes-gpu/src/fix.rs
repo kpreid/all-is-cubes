@@ -43,11 +43,6 @@ impl AbsTc {
         Self((value * 2 - 1) as u16)
     }
 
-    /// Packs two [`AbsTc`] into a single [`u32`] for use in vertices.
-    pub(crate) fn pack(low: Self, high: Self) -> Vec2AbsTc {
-        Vec2AbsTc(u32::from(low.0) | (u32::from(high.0) << 16))
-    }
-
     /// Convert to [`f16`], rounding.
     pub fn to_f16(self) -> f16 {
         f16::from_f32(f32::from(self))
@@ -132,10 +127,11 @@ impl fmt::Debug for RelTc {
 // -------------------------------------------------------------------------------------------------
 
 /// Two [`AbsTc`] packed into a [`u32`], `a | (b << 16)`.
-#[derive(Clone, Copy, Eq, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-#[repr(transparent)]
+#[derive(Clone, Copy, Eq, PartialEq)]
+#[cfg(test)]
 pub(crate) struct Vec2AbsTc(pub u32);
 
+#[cfg(test)]
 impl Vec2AbsTc {
     /// Reverses [`AbsTc::pack()`].
     pub fn unpack(self) -> [AbsTc; 2] {
@@ -143,6 +139,7 @@ impl Vec2AbsTc {
     }
 }
 
+#[cfg(test)]
 impl fmt::Debug for Vec2AbsTc {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.unpack().fmt(f)
@@ -188,17 +185,6 @@ mod tests {
                 assert_eq!(float, f32::from(fix));
             }
         }
-    }
-
-    #[test]
-    fn abs_pack_roundtrip() {
-        let unpacked = [1., 1.5];
-        let actual_packed = AbsTc::pack(
-            AbsTc::from_float(unpacked[0]),
-            AbsTc::from_float(unpacked[1]),
-        );
-        let unpacked_roundtrip = actual_packed.unpack().map(f32::from);
-        assert_eq!(unpacked, unpacked_roundtrip);
     }
 
     #[test]
