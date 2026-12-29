@@ -128,9 +128,12 @@ fn block_vertex_main(
         (input.cube_packed >> 16u) & 0xFFu
     );
 
-    // Unpack position_in_cube (lower 3 bytes of the packed value).
-    let position_in_cube_fixed =
-        unpack4xU8(input.position_in_cube_and_normal_and_resolution_packed).xyz;
+    // Unpack position_in_cube (three u8s represented as one u32).
+    let position_in_cube_fixed = vec3<u32>(
+        input.position_in_cube_and_normal_and_resolution_packed & 0xFFu,
+        (input.position_in_cube_and_normal_and_resolution_packed >> 8u) & 0xFFu,
+        (input.position_in_cube_and_normal_and_resolution_packed >> 16u) & 0xFFu
+    );
     // Undo fixed-point scale.
     let position_in_cube = vec3<f32>(position_in_cube_fixed) / 128.0;
 
