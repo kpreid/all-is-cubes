@@ -377,8 +377,12 @@ impl<'ticket> ToolInput<'ticket> {
         )
     }
 
-    /// As [`Self::set_cube`] but also applying rotation (or other transformations
-    /// in the future) specified by the block's attributes
+    /// As [`Self::set_cube()`], but also applying transformations specified by the block’s
+    /// attributes for when it is placed, or used as a tool:
+    ///
+    /// * [`block::PlacementAction`] entirely overrides the block.
+    /// * Rotation according to [`block::RotationPlacementRule`].
+    /// * Inventory according to [`inv::Inventory`].
     fn place_block(
         &self,
         cursor: &Cursor,
@@ -400,10 +404,11 @@ impl<'ticket> ToolInput<'ticket> {
         } else {
             new_block = new_block.rotate(rotation);
 
+            // If the block should have an inventory and doesn’t, add it.
             // TODO: there should probably be one canonical implementation of "add the inventory
             // modifier" between this and `EvaluatedBlock::with_inventory()`.
             let inventory_size = new_ev.attributes().inventory.inventory_size();
-            if inventory_size > 0 {
+            if inventory_size > 0 && new_block.find_inventory().is_none() {
                 new_block = new_block.with_modifier(inv::Inventory::new(inventory_size));
             }
 

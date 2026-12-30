@@ -308,19 +308,28 @@ fn use_block_automatic_rotation() {
     );
 }
 
-#[test]
-fn use_block_with_inventory_config() {
+#[macro_rules_attribute::apply(all_is_cubes::util::cartesian_product_test)]
+fn use_block_with_inventory_config(
+    #[case(with_inventory = true)]
+    #[case(without_inventory = false)]
+    with_inventory: bool,
+) {
     let mut universe = Universe::new();
     let [existing] = make_some_blocks();
     let mut tester = ToolTester::new(&mut universe, |m| {
         m.set([1, 0, 0], &existing).unwrap();
     });
+    let declared_inventory_size = 5;
 
-    // Make a block with an inventory config
-    let tool_block = Block::builder()
+    // Make a block with an inventory config...
+    let mut tool_block = Block::builder()
         .color(Rgba::WHITE)
-        .inventory_config(inv::InvInBlock::new(10, R4, R16, []))
+        .inventory_config(inv::InvInBlock::new(declared_inventory_size, R4, R16, []))
         .build();
+    // ...and potentially already having an inventory, which should be kept unchanged.
+    if with_inventory {
+        tool_block = tool_block.with_modifier(inv::Inventory::from_slots([Tool::Activate.into()]));
+    }
 
     let transaction = tester.equip_and_use_tool(Tool::InfiniteBlocks(tool_block.clone())).unwrap();
     assert_eq!(
@@ -329,7 +338,11 @@ fn use_block_with_inventory_config() {
             let mut t = SpaceTransaction::set_cube(
                 Cube::ORIGIN,
                 Some(AIR),
-                Some(tool_block.with_modifier(inv::Inventory::new(10))),
+                Some(if with_inventory {
+                    tool_block
+                } else {
+                    tool_block.with_modifier(inv::Inventory::new(declared_inventory_size))
+                }),
             );
             t.at(Cube::ORIGIN).add_fluff(Fluff::PlaceBlockGeneric);
             t
