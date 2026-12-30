@@ -269,12 +269,6 @@ impl<'u> State<'u> {
             [r + 1, lower_y + height, lower_z + 2],
         );
 
-        self.space
-            .bounds()
-            .abut(Face::NZ, -3)
-            .unwrap()
-            .abut(Face::PY, -(self.space.bounds().upper_bounds().y - 12))
-            .unwrap();
         vui::install_widgets(
             vui::LayoutGrant::new(logo_location),
             &widget,
