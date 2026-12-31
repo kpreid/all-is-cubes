@@ -434,18 +434,39 @@ mod tests {
         .unwrap();
     }
 
-    #[test]
-    fn label_requirements() {
-        // In the current system font and scale, this is exactly 1.5 blocks wide.
-        let string = literal!("abcdef");
+    #[macro_rules_attribute::apply(all_is_cubes::util::cartesian_product_test)]
+    fn label_requirements(
+        #[case(empty = literal!(""))]
+        #[case(a = literal!("a"))]
+        #[case(ab = literal!("ab"))]
+        #[case(abc = literal!("abc"))]
+        #[case(abcd = literal!("abcd"))]
+        #[case(abcde = literal!("abcde"))]
+        #[case(abcdef = literal!("abcdef"))]
+        string: ArcStr,
+    ) {
+        let expected_text_width = 7 * string.len() as u32;
+        let label = Label::new(string.clone());
 
-        let tree = vui::leaf_widget(Label::new(string));
+        let tree = vui::leaf_widget(label);
 
-        // A previous bug would cause this to be 3 wide.
+        assert_eq!(
+            Text::builder()
+                .string(string)
+                .font(universe::Builtin::font_system16().clone())
+                .build()
+                .measure(ReadTicket::stub())
+                .unwrap()
+                .logical_bounding_voxels()
+                .size()
+                .width,
+            expected_text_width
+        );
+        let z = u32::from(expected_text_width != 0);
         assert_eq!(
             tree.requirements(),
             vui::LayoutRequest {
-                minimum: size3(2, 1, 1)
+                minimum: size3(expected_text_width.div_ceil(32), z, z)
             }
         );
     }
