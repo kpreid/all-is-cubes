@@ -8,7 +8,7 @@ use either::Either;
 #[allow(unused_imports)]
 use num_traits::float::Float as _;
 
-use all_is_cubes::block::Block;
+use all_is_cubes::block::{self, Block};
 use all_is_cubes::character::Spawn;
 use all_is_cubes::content::free_editing_starter_inventory;
 use all_is_cubes::euclid::{Vector3D, point3, size3};
@@ -40,8 +40,10 @@ async fn binary_fractal(
     fractal: &BinaryFractal,
     world_levels: u8,
 ) -> Result<Space, InGenError> {
-    let [mut building_progress, mut light_progress] = progress.split(0.9);
-    building_progress.set_label("Constructing fractal");
+    let [building_progress, mut light_progress] = progress.split(0.5);
+    let [mut fractal_progress, mut space_progress] = building_progress.split(0.95);
+    fractal_progress.set_label("Constructing fractal");
+    space_progress.set_label("Constructing space");
     light_progress.set_label("Lighting");
 
     // TODO: We used to have the ability to make the individual blocks be fractals, but
@@ -49,38 +51,10 @@ async fn binary_fractal(
     // powers of 2 and the fractal is not. But, that might be worth restoring given other
     // fractals that aren't scaled by powers of 3.
 
-    let leaf_block_1 = Block::builder().color(rgba_const!(0.5, 0.5, 0.4, 1.0)).build();
-    let leaf_block_2 = Block::builder().color(rgba_const!(0.4, 0.5, 0.5, 1.0)).build();
-
-    let mut space = {
-        let demo_blocks = BlockProvider::<DemoBlocks>::using(universe)?;
-        let space_bounds = fractal.level_aab(world_levels);
-        Space::builder(space_bounds)
-            .sky({
-                let above = Rgb::new(0.8, 0.8, 0.92);
-                let below = Rgb::new(0.4, 0.35, 0.35);
-                space::Sky::Octants([
-                    below,
-                    below,
-                    above,
-                    above * 3.0, // back upper left
-                    below,
-                    below,
-                    above,
-                    above,
-                ])
-            })
-            .spawn({
-                let mut spawn = Spawn::looking_at_space(space_bounds, [0., 0.5, 1.]);
-                let mut inventory = free_editing_starter_inventory(true);
-                inventory
-                    .push(Tool::InfiniteBlocks(demo_blocks[DemoBlocks::Lamp(true)].clone()).into());
-                spawn.set_inventory(inventory);
-                spawn
-            })
-            .build()
-    };
-
+    // Calculate the fractal pattern and store it as block indices. (This is significantly faster
+    // than setting individual `Block`s.)
+    let mut fractal_data =
+        Vol::<Box<[space::BlockIndex]>>::repeat(fractal.level_aab(world_levels), 0);
     let total_cubes = fractal
         .pattern
         .as_linear()
@@ -96,21 +70,50 @@ async fn binary_fractal(
             .dot(Vector3D::splat(1))
             .rem_euclid(2);
         // TODO: refactor so we can use mutate() for each whole batch
-        space.mutate(universe.read_ticket(), |m| {
-            m.set(
-                cube,
-                if coloring == 0 {
-                    &leaf_block_1
-                } else {
-                    &leaf_block_2
-                },
-            )
-        })?;
-        if i.rem_euclid(20_000) == 0 {
-            building_progress.progress((i as f32) / total_cubes).await;
+        fractal_data[cube] = if coloring == 0 { 1 } else { 2 };
+
+        if i.rem_euclid(200_000) == 0 {
+            fractal_progress.progress((i as f32) / total_cubes).await;
         }
     }
 
+    space_progress.progress(0.0).await;
+    let mut space = {
+        let leaf_block_1 = Block::builder().color(rgba_const!(0.5, 0.5, 0.4, 1.0)).build();
+        let leaf_block_2 = Block::builder().color(rgba_const!(0.4, 0.5, 0.5, 1.0)).build();
+
+        let demo_blocks = BlockProvider::<DemoBlocks>::using(universe)?;
+        Space::builder(fractal_data.bounds())
+            .sky({
+                let above = Rgb::new(0.8, 0.8, 0.92);
+                let below = Rgb::new(0.4, 0.35, 0.35);
+                space::Sky::Octants([
+                    below,
+                    below,
+                    above,
+                    above * 3.0, // back upper left
+                    below,
+                    below,
+                    above,
+                    above,
+                ])
+            })
+            .spawn({
+                let mut spawn = Spawn::looking_at_space(fractal_data.bounds(), [0., 0.5, 1.]);
+                let mut inventory = free_editing_starter_inventory(true);
+                inventory
+                    .push(Tool::InfiniteBlocks(demo_blocks[DemoBlocks::Lamp(true)].clone()).into());
+                spawn.set_inventory(inventory);
+                spawn
+            })
+            .palette_and_contents([block::AIR, leaf_block_1, leaf_block_2], fractal_data, None)
+            .map_err(InGenError::other)?
+            .build()
+    };
+
+    // TODO: fast_evaluate_light isn’t very good for this space; compute light from the fractal
+    // instead. (We will need to have public constructors of PackedLight to achieve this without
+    // unreasonable shenanigans.)
     light_progress.progress(0.0).await;
     space.mutate(universe.read_ticket(), |m| {
         m.fast_evaluate_light();
