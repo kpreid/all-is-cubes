@@ -1,3 +1,4 @@
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 
@@ -6,7 +7,7 @@ use descriptive_unwrap::ResultExt as _;
 use all_is_cubes::arcstr::ArcStr;
 use all_is_cubes::block::{self, Resolution::*, Text};
 use all_is_cubes::listen;
-use all_is_cubes::math::{GridAab, GridSize, Gridgid};
+use all_is_cubes::math::{Cube, GridAab, GridSize, Gridgid};
 use all_is_cubes::space::{CubeTransaction, SpaceTransaction};
 use all_is_cubes::text;
 use all_is_cubes::universe::{self, ReadTicket};
@@ -348,6 +349,42 @@ fn gravity_to_positioning(gravity: vui::Gravity, ignore_y: bool) -> text::Positi
     }
 }
 
+/// Computes the positioning with which to draw text given a grant, and returns
+/// a function which can generate the blocks making up the text.
+///
+/// If `shrink` is true, does not affect cubes outside the bounds of the text.
+/// If `shrink` is false, draws to the entire grant.
+pub(crate) fn draw_text_blocks<'i>(
+    read_ticket: ReadTicket<'_>,
+    text: Cow<'i, Text>,
+    full_grant: &vui::LayoutGrant,
+    shrink: bool,
+) -> Result<(GridAab, impl Fn(Cube) -> block::Block + use<'i>), universe::HandleError> {
+    let text_aabb = text.measure(read_ticket)?.logical_bounding_blocks();
+    let shrunk_grant = full_grant.shrink_to(text_aabb.size(), true);
+    let translation = shrunk_grant.bounds.lower_bounds() - text_aabb.lower_bounds();
+
+    // This is like `Text::installation()` but if the text ends up too big it is truncated.
+    // TODO: But it shouldn't necessarily be truncated to the lower-left corner which is what
+    // our choice of translation calculation is doing
+    let output_bounds = if shrink {
+        shrunk_grant.bounds
+    } else {
+        full_grant.bounds
+    };
+    Ok((output_bounds, move |cube| {
+        if !shrink && !shrunk_grant.bounds.contains_cube(cube) {
+            // The text doesn't touch this cube, so don't use the text primitive.
+            block::AIR
+        } else {
+            block::Block::from_primitive(block::Primitive::Text {
+                text: (*text).clone(),
+                offset: cube.lower_bounds().to_vector() - translation,
+            })
+        }
+    }))
+}
+
 /// Produce a transaction for a widget to draw text in its grant.
 ///
 /// If `shrink` is true, does not affect cubes outside the bounds of the text.
@@ -358,32 +395,11 @@ pub(crate) fn draw_text_txn(
     full_grant: &vui::LayoutGrant,
     shrink: bool,
 ) -> Result<SpaceTransaction, vui::InWidgetError> {
-    let text_aabb = text.measure(read_ticket)?.logical_bounding_blocks();
-    let shrunk_grant = full_grant.shrink_to(text_aabb.size(), true);
-    let translation = shrunk_grant.bounds.lower_bounds() - text_aabb.lower_bounds();
-
-    // This is like `Text::installation()` but if the text ends up too big it is truncated.
-    // TODO: But it shouldn't necessarily be truncated to the lower-left corner which is what
-    // our choice of translation calculation is doing
-    Ok(SpaceTransaction::filling(
-        if shrink {
-            shrunk_grant.bounds
-        } else {
-            full_grant.bounds
-        },
-        |cube| {
-            let block = if !shrink && !shrunk_grant.bounds.contains_cube(cube) {
-                // The text doesn't touch this cube, so don't use the text primitive.
-                block::AIR
-            } else {
-                block::Block::from_primitive(block::Primitive::Text {
-                    text: text.clone(),
-                    offset: cube.lower_bounds().to_vector() - translation,
-                })
-            };
-            CubeTransaction::replacing(None, Some(block))
-        },
-    ))
+    let (bounds, block_fn) =
+        draw_text_blocks(read_ticket, Cow::Borrowed(text), full_grant, shrink)?;
+    Ok(SpaceTransaction::filling(bounds, |cube| {
+        CubeTransaction::replacing(None, Some(block_fn(cube)))
+    }))
 }
 
 #[cfg(test)]

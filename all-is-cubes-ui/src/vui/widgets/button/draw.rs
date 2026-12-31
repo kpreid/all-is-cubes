@@ -1,6 +1,6 @@
 //! Drawing and laying out button widgets and their component blocks.
 
-use alloc::borrow::ToOwned as _;
+use alloc::borrow::{Cow, ToOwned as _};
 use alloc::format;
 use core::fmt;
 use core::hash::Hash;
@@ -16,15 +16,16 @@ use all_is_cubes::block::{
 };
 use all_is_cubes::content::palette;
 use all_is_cubes::drawing::VoxelBrush;
-use all_is_cubes::euclid::{Vector2D, vec3};
+use all_is_cubes::euclid::Vector2D;
 use all_is_cubes::linking::{self, InGenError};
 use all_is_cubes::math::{
-    Cube, Face, GridCoordinate, GridRotation, GridSize, GridVector, Rgba, Srgba8,
+    Cube, Face, FaceMap, GridCoordinate, GridRotation, GridSize, Rgba, Srgba8,
 };
 use all_is_cubes::space::Space;
 use all_is_cubes::universe::{self, Handle, ReadTicket, UniverseTransaction};
 use all_is_cubes_render::camera::imgref_size;
 
+use crate::vui::widgets::draw_text_blocks;
 use crate::vui::{self, Layoutable as _};
 
 use super::{ButtonCommon, ButtonLabel};
@@ -55,10 +56,7 @@ impl<St: ButtonBase + Clone + Eq + Hash + Exhaust + fmt::Debug> ButtonCommon<St>
         let mut shape_txn = self.shape[state.clone()].create_box(grant.bounds);
 
         // Composite label and shape
-        for (x, label_block) in iter::zip(0.., self.label.blocks(read_ticket, grant.gravity)?) {
-            // TODO: centered in case the button is larger
-            let cube = Cube::from(grant.bounds.lower_bounds() + vec3(x, 0, 0));
-
+        for (cube, label_block) in self.label.blocks(read_ticket, grant)? {
             if let Some(result_block) = shape_txn.at(cube).new_mut() {
                 let shifted_label = shift_label_block(state, label_block);
                 *result_block = result_block.clone().with_modifier(block::Composite::new(
@@ -117,33 +115,34 @@ impl ButtonLabel {
     pub(crate) fn blocks<'a>(
         &'a self,
         read_ticket: ReadTicket<'a>,
-        mut gravity: vui::Gravity,
-    ) -> Result<impl Iterator<Item = Block> + 'a, universe::HandleError> {
+        mut grant: vui::LayoutGrant,
+    ) -> Result<impl Iterator<Item = (Cube, Block)> + use<'a>, universe::HandleError> {
         // TODO: need a better plan for how gravity interacts with icons;
         // this is a kludge to get okay layout of the text for now, by left-aligning the
         // text to meet the icon.
         if self.icon.is_some() {
-            gravity.x = vui::Align::Low;
+            grant.gravity.x = vui::Align::Low;
+        }
+        let icon_iter =
+            self.icon.clone().map(|block| (Cube::from(grant.bounds.lower_bounds()), block));
+        if self.icon.is_some()
+            && let Some(shrunk) = grant.bounds.shrink(FaceMap::default().with(Face::NX, 1))
+        {
+            // move bounds used for text to make room for the icon
+            grant.bounds = shrunk;
         }
 
         let opt_text_iter = match self.text {
             Some(ref label_widget) => {
-                let text = label_widget.text(gravity);
-                let bb = text.measure(read_ticket)?.logical_bounding_blocks();
-                Some(bb.x_range().into_iter().map(move |x| {
-                    Block::from_primitive(block::Primitive::Text {
-                        text: text.clone(),
-                        offset: GridVector::new(x, bb.lower_bounds().y, bb.lower_bounds().z),
-                    })
-                }))
+                let text = label_widget.text(grant.gravity);
+                let (label_bounds, label_block_fn) =
+                    draw_text_blocks(read_ticket, Cow::Owned(text), &grant, true)?;
+                Some(label_bounds.interior_iter().map(move |cube| (cube, label_block_fn(cube))))
             }
             None => None,
         };
 
-        Ok(iter::chain(
-            self.icon.clone(),
-            opt_text_iter.into_iter().flatten(),
-        ))
+        Ok(iter::chain(icon_iter, opt_text_iter.into_iter().flatten()))
     }
 }
 
