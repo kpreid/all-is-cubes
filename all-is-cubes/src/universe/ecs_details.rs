@@ -17,7 +17,7 @@ use descriptive_unwrap::{OptionExt as _, ResultExt as _};
 use crate::time;
 use crate::transaction::Transactional;
 use crate::universe::{
-    self, AnyHandle, Handle, Name, TransactionOnEcs, UniverseId, UniverseMember,
+    self, AnyHandle, Handle, Name, ReadTicket, TransactionOnEcs, UniverseId, UniverseMember,
 };
 
 // -------------------------------------------------------------------------------------------------
@@ -184,7 +184,7 @@ pub(in crate::universe) fn validate_deserialized_members_system(
     all_queries: universe::AllMemberReadQueries,
 ) -> Result<(), universe::DeserializeHandlesError> {
     let q = all_queries.get();
-    let read_ticket = universe::ReadTicket::from_queries(&q);
+    let read_ticket = ReadTicket::from_queries(&q);
 
     all_members.into_iter().try_for_each(|(_entity, membership)| {
         if membership.handle.not_still_deserializing(read_ticket) {
@@ -398,9 +398,11 @@ pub(crate) use derive_manual_query_bundle;
 
 // -------------------------------------------------------------------------------------------------
 
-/// A `bevy_ecs` system function that executes an arbitrary callback on the mutation query.
+/// A `bevy_ecs` system function that executes an arbitrary callback with the mutation query
+/// for a single member.
 ///
-/// This is analogous to the transaction `commit_system` but less restricted.
+/// This is analogous to the transaction `commit_system` but less restricted,
+/// and provides a [`ReadTicket`] for everything but what is being mutated.
 /// It is used to implement [`universe::Universe::mutate_space()`].
 pub(in crate::universe) fn mutate_member_system<O>(
     (ecs::InRef(target_handle), DynFnMutSystemInput(function)): (
@@ -410,18 +412,30 @@ pub(in crate::universe) fn mutate_member_system<O>(
             <<O as Transactional>::Transaction as TransactionOnEcs>::WriteQueryData,
         >,
     ),
-    universe_id: ecs::Res<'_, UniverseId>,
-    mut mutation_query: ecs::Query<
+    world: &mut ecs::World,
+    mutation_query_state: &mut ecs::QueryState<
         <<O as Transactional>::Transaction as TransactionOnEcs>::WriteQueryData,
     >,
+    read_queries: ecs::Local<universe::MemberReadQueryStates>,
 ) -> Result<(), universe::HandleError>
 where
     O: UniverseMember + Transactional<Transaction: TransactionOnEcs>,
 {
-    let entity: ecs::Entity = target_handle.as_entity(*universe_id)?;
-    let target_query_data =
-        mutation_query.get_mut(entity).expect("member should have its components");
-    function(target_query_data);
+    let universe_id: UniverseId = *world.resource();
+    let entity: ecs::Entity = target_handle.as_entity(universe_id)?;
+
+    let world_cell = world.as_unsafe_world_cell();
+
+    // SAFETY: this ticket is for everything but `entity`, and only `entity` will be accessed
+    // separately from this ticket.
+    let everything_but_read_ticket =
+        unsafe { ReadTicket::everything_but(universe_id, world_cell, entity, &read_queries) };
+
+    // SAFETY: the only other use of the world cell is for everything but `entity`.
+    let target_query_data = unsafe { mutation_query_state.get_unchecked(world_cell, entity) }
+        .expect("member should have its components");
+
+    function(everything_but_read_ticket, target_query_data);
     Ok(())
 }
 
@@ -430,14 +444,15 @@ where
 /// This can't be just `InMut<dyn FnMut>` because that would not let the trait object lifetime bound
 /// be `'i` like it must.
 pub(in crate::universe) struct DynFnMutSystemInput<'i, T>(
-    &'i mut (dyn for<'w, 's> FnMut(<T as QueryData>::Item<'w, 's>) + 'i),
+    &'i mut (dyn for<'w, 's> FnMut(ReadTicket<'w>, <T as QueryData>::Item<'w, 's>) + 'i),
 )
 where
     T: QueryData + 'static;
 
 impl<T: QueryData> bevy_ecs::system::SystemInput for DynFnMutSystemInput<'_, T> {
     type Param<'i> = DynFnMutSystemInput<'i, T>;
-    type Inner<'i> = &'i mut (dyn for<'w, 's> FnMut(<T as QueryData>::Item<'w, 's>) + 'i);
+    type Inner<'i> =
+        &'i mut (dyn for<'w, 's> FnMut(ReadTicket<'w>, <T as QueryData>::Item<'w, 's>) + 'i);
 
     fn wrap(this: Self::Inner<'_>) -> Self::Param<'_> {
         DynFnMutSystemInput(this)

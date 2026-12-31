@@ -1261,7 +1261,7 @@ type ChangeBuffer<'notifier> =
 #[allow(missing_debug_implementations, reason = "TODO")]
 pub struct Mutation<'m, 'space> {
     /// Used for evaluating blocks that are added.
-    read_ticket: ReadTicket<'m>,
+    read_ticket: ReadTicket<'space>,
 
     contents: Vol<&'m mut [BlockIndex]>,
     light: &'m mut LightStorage,
@@ -1299,6 +1299,13 @@ impl<'space> Mutation<'_, 'space> {
             fluff_buffer: &mut notifiers.fluff_notifier.buffer(),
             cubes_wanting_ticks: &mut ticks.cubes_wanting_ticks,
         })
+    }
+
+    /// Returns the [`ReadTicket`] included in this [`Mutation`].
+    ///
+    /// This ticket cannot be used to read this space being mutated.
+    pub fn read_ticket(&self) -> ReadTicket<'space> {
+        self.read_ticket
     }
 
     /// Same as [`Space::bounds()`].

@@ -636,13 +636,13 @@ impl Universe {
         let mut function_in: Option<_> = Some(function);
         let mut function_shim =
             |
+                read_ticket: ReadTicket<'_>,
                 query_data: <
                     <space::SpaceTransaction as TransactionOnEcs>::WriteQueryData as QueryData
                 >::Item<'_, '_>
             | {
             output = Some(space::Mutation::with_write_query(
-                // TODO(ecs): provide non-stub ticket
-                ReadTicket::stub(),
+                read_ticket,
                 query_data,
                 function_in.take().expect("only one function execution"),
             ));

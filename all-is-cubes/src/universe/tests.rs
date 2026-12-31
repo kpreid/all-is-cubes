@@ -399,6 +399,12 @@ fn step_time() {
 }
 
 #[test]
+fn compute_without_step_succeeds() {
+    let mut u = Universe::new();
+    u.compute_outside_step(time::Deadline::Whenever);
+}
+
+#[test]
 fn set_clock() {
     let mut u = Universe::new();
     let default_schedule = time::TickSchedule::per_second(60);
@@ -413,6 +419,21 @@ fn set_clock() {
 
     u.step(false);
     assert_eq!(u.clock(), time::Clock::new(new_schedule, 8));
+}
+
+/// Test that the [`ReadTicket`] provided by [`Universe::mutate_space()`] is well-behaved.
+#[test]
+fn mutate_space_ticket() {
+    let mut u = Universe::new();
+    let space = u.insert_anonymous(Space::empty_positive(1, 1, 1));
+    let something_else = u.insert_anonymous(BlockDef::new(u.read_ticket(), AIR));
+
+    u.mutate_space(&space, |m| {
+        // TODO: improve coverage (for Miri) by doing some actual writes and reads.
+        something_else.read(m.read_ticket()).expect("something else should be readable");
+        space.read(m.read_ticket()).expect_err("space should not be readable");
+    })
+    .unwrap();
 }
 
 #[test]
@@ -435,12 +456,6 @@ fn gc_implicit() {
     assert_eq!(1, u.iter_by_type::<BlockDef>().count());
     u.step(false);
     assert_eq!(0, u.iter_by_type::<BlockDef>().count());
-}
-
-#[test]
-fn compute_without_step_succeeds() {
-    let mut u = Universe::new();
-    u.compute_outside_step(time::Deadline::Whenever);
 }
 
 /// Named members are considered garbage-collection roots and do not get automatically
