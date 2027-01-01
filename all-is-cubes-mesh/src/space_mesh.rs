@@ -210,9 +210,10 @@ impl<M: MeshTypes> SpaceMesh<M> {
     /// Compute from `Space` data already captured.
     ///
     /// `snapshot` must be 1 cube bigger than the desired mesh size, to allow neighbor checks.
-    //---
-    // TODO: To be used for background meshing <https://github.com/kpreid/all-is-cubes/issues/472>
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "TODO: To be used for background meshing <https://github.com/kpreid/all-is-cubes/issues/472>"
+    )]
     pub(crate) fn compute_from_snapshot<'p, P>(
         &mut self,
         snapshot: &Snapshot,
@@ -262,7 +263,6 @@ impl<M: MeshTypes> SpaceMesh<M> {
 
         // Use temporary buffer for preparing the transparent indices (split by direction)
         // which are going to be sorted and duplicated.
-        // TODO: Consider reuse
         let mut transparent_indices: FaceMap<IndexVec> = FaceMap::default();
 
         let mut index_count: IndexBound = 0;
@@ -419,8 +419,8 @@ impl<M: MeshTypes> SpaceMesh<M> {
     ///
     /// Returns the changed range of indices, if any, and diagnostic information.
     //---
-    // TODO: In order to realize the potential of `MeshMeta`, we need to make it possible to
-    // perform this operation using only `MeshMeta` and data slices instead of `SpaceMesh`.
+    // TODO: Make it possible to perform this operation using only `MeshMeta` and a `Vertex` slice,
+    // so that applications can drop the vertex secondary data but still perform depth sorting.
     pub fn depth_sort_for_view(
         &mut self,
         viewpoint_class: ViewpointClass,
@@ -532,7 +532,7 @@ fn write_block_mesh_to_space_mesh<M: MeshTypes>(
         return Ok(());
     }
 
-    let new_index_count: u32 = output_index_count.saturating_add(block_mesh.count_indices()); // TODO: shouldn't need to cast
+    let new_index_count: u32 = output_index_count.saturating_add(block_mesh.count_indices());
     if new_index_count > limit_indices_per_mesh {
         meta.ngm.flaws.insert(Flaws::TOO_COMPLEX);
         return Err(TooComplex::TooManyIndices);
@@ -695,8 +695,10 @@ pub(crate) struct Snapshot {
     bounds: GridAab,
 }
 impl Snapshot {
-    // TODO: To be used for background meshing <https://github.com/kpreid/all-is-cubes/issues/472>
-    #[expect(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "TODO: To be used for background meshing <https://github.com/kpreid/all-is-cubes/issues/472>"
+    )]
     pub(crate) fn new(space: &Space, bounds: GridAab) -> Snapshot {
         let expanded_bounds = bounds
             .expand(FaceMap::splat(1))
